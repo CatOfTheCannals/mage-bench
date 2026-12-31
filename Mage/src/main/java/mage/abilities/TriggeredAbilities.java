@@ -217,6 +217,19 @@ public class TriggeredAbilities extends LinkedHashMap<String, TriggeredAbility> 
         this.processingDone.clear();
     }
 
+    /**
+     * One card that forgets that an event may have no source must not undo everybody's turn: putting an Aura onto the battlefield
+     * was rewound because Protector of the Wastes sat in another player's library. Such a card does not trigger; the log names it.
+     */
+    private boolean checkTriggerSafely(TriggeredAbility ability, GameEvent event, Game game) {
+        try {
+            return ability.checkTrigger(event, game);
+        } catch (NullPointerException e) {
+            logger.error("Trigger check failed, ignored: " + ability.getClass().getName() + " on " + (event == null ? "state" : event.getType()), e);
+            return false;
+        }
+    }
+
     private void checkTrigger(TriggeredAbility ability, GameEvent event, Game game) {
         // for effects like when leaves battlefield or destroyed use ShortLKI to check if permanent was in the correct zone before (e.g. Oblivion Ring or Karmic Justice)
         if (this.enableIntegrityLogs) {
@@ -263,7 +276,7 @@ public class TriggeredAbilities extends LinkedHashMap<String, TriggeredAbility> 
                     }
                 }
 
-                if (ability.checkTrigger(event, game) && ability.checkTriggeredLimit(game) && !ability.checkUsedAlready(game)) {
+                if (checkTriggerSafely(ability, event, game) && ability.checkTriggeredLimit(game) && !ability.checkUsedAlready(game)) {
                     NumberOfTriggersEvent numberOfTriggersEvent = new NumberOfTriggersEvent(ability, event);
                     // event == null - state based triggers like StateTriggeredAbility, must be ignored for number event
                     if (event == null || !game.replaceEvent(numberOfTriggersEvent, ability)) {
