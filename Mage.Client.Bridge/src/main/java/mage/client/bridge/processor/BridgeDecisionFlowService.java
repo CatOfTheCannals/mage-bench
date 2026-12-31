@@ -1038,6 +1038,9 @@ public final class BridgeDecisionFlowService {
         if (action == null) {
             return new DecisionBoundaryTransition(DecisionBoundaryStatus.CHANGED, null);
         }
+        if (action.method() == ClientCallbackMethod.GAME_SELECT && processorState.interactionState().manaPlan() != null) {
+            processorState.interactionState().clearManaPlan();      // back at a normal decision: the spell the plan was for is paid or gone
+        }
         NonDecisionActionStatus nonDecisionStatus = maybeAutoHandleNonDecisionAction(action, source);
         if (nonDecisionStatus == NonDecisionActionStatus.AUTO_HANDLED) {
             return new DecisionBoundaryTransition(DecisionBoundaryStatus.AUTO_HANDLED, null);
@@ -1144,47 +1147,21 @@ public final class BridgeDecisionFlowService {
                 : NonDecisionActionStatus.NOT_HANDLED;
         }
 
-        if (processorState.interactionState().manaPlan() != null) {
-            if (clearPendingActionIfCurrent(action)) {
-                Integer abilityIdx = processorState.interactionState().consumeManaPlanAbilityIndex();
-                UUID selected;
-                if (abilityIdx != null) {
-                    List<UUID> abilityIds = new ArrayList<>(choices.keySet());
-                    if (abilityIdx >= 0 && abilityIdx < abilityIds.size()) {
-                        selected = abilityIds.get(abilityIdx);
-                        logger.info("[" + username + "] " + source
-                            + ": mana plan selecting ability " + abilityIdx + ": \""
-                            + picker.getMessage() + "\" -> " + choices.get(selected));
-                    } else {
-                        logger.warn("[" + username + "] " + source
-                            + ": mana plan ability index " + abilityIdx
-                            + " out of range (0-" + (abilityIds.size() - 1) + ") for \""
-                            + picker.getMessage() + "\", cancelling spell");
-                        processorState.interactionState().clearManaPlan();
-                        processorState.gameLogState().addSystemMessage("[System] Spell cancelled — mana plan ability index was incorrect.");
-                        eventLogger.log("SPELL_CANCELLED", processorState.gameState().currentGameId(), "mana plan ability index out of range");
-                        sendUuidOrDie(action.gameId(), null, "auto GAME_CHOOSE_ABILITY bad_mana_plan");
-                        return NonDecisionActionStatus.AUTO_HANDLED;
-                    }
-                } else {
-                    selected = choices.keySet().iterator().next();
-                    if (choices.size() == 1) {
-                        logger.info("[" + username + "] " + source
-                            + ": mana plan auto-selecting sole ability: \""
-                            + picker.getMessage() + "\" -> " + choices.get(selected));
-                    } else {
-                        logger.info("[" + username + "] " + source
-                            + ": mana plan no ability index, picking first of "
-                            + choices.size() + ": \"" + picker.getMessage()
-                            + "\" -> " + choices.get(selected));
-                    }
-                }
+        if (processorState.interactionState().consumeAwaitingManaAbility()) {
+            Integer abilityIdx = processorState.interactionState().consumeManaPlanAbilityIndex();
+            List<UUID> abilityIds = new ArrayList<>(choices.keySet());
+            UUID selected = abilityIdx != null && abilityIdx >= 0 && abilityIdx < abilityIds.size()
+                ? abilityIds.get(abilityIdx)
+                : abilityIdx == null && abilityIds.size() == 1 ? abilityIds.getFirst() : null;
+            if (selected != null && clearPendingActionIfCurrent(action)) {
+                logger.info("[" + username + "] " + source + ": mana plan selecting ability \""
+                    + picker.getMessage() + "\" -> " + choices.get(selected));
                 sendUuidOrDie(action.gameId(), selected, "auto GAME_CHOOSE_ABILITY mana_plan");
                 return NonDecisionActionStatus.AUTO_HANDLED;
             }
-            return processorState.decisionState().pendingAction() != action
-                ? NonDecisionActionStatus.CHANGED
-                : NonDecisionActionStatus.NOT_HANDLED;
+            if (processorState.decisionState().pendingAction() != action) {
+                return NonDecisionActionStatus.CHANGED;
+            }
         }
 
         return NonDecisionActionStatus.NOT_HANDLED;
