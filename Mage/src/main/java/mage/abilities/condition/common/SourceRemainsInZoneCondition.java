@@ -5,27 +5,30 @@ import mage.abilities.condition.Condition;
 import mage.constants.Zone;
 import mage.game.Game;
 
+import java.io.Serializable;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
 /**
- *
- * @author LevelX2
+ * One condition object is shared by every copy of a card's ability, for the whole game. The zone change counter must therefore be
+ * remembered per ability on the stack: with a single number, a card that left and came back (The Akroan War returned or cast again)
+ * was compared with its first life and its effect silently did nothing.
  */
 public class SourceRemainsInZoneCondition implements Condition {
 
     private final Zone zone;
-    private int timesChangedZones = -1;
+    private final Map<UUID, Integer> timesChangedZones = new ConcurrentHashMap<>();
 
     public SourceRemainsInZoneCondition(Zone zone) {
         this.zone = zone;
-        this.timesChangedZones = -1;
     }
 
     @Override
     public boolean apply(Game game, Ability source) {
-        if (timesChangedZones == -1) { // Only changed on first execution 
-            timesChangedZones = game.getState().getZoneChangeCounter(source.getSourceId());
-        }
-        return (timesChangedZones == game.getState().getZoneChangeCounter(source.getSourceId())
-                && zone.equals(game.getState().getZone(source.getSourceId())));
+        int now = game.getState().getZoneChangeCounter(source.getSourceId());
+        int first = timesChangedZones.computeIfAbsent(source.getId(), id -> now); // only set on first execution of this ability
+        return first == now && zone.equals(game.getState().getZone(source.getSourceId()));
     }
 
     @Override
