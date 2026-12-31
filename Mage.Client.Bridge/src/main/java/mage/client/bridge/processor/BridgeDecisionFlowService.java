@@ -315,6 +315,17 @@ public final class BridgeDecisionFlowService {
                     return chooseActionDone(buildChooseActionError(result, "invalid_choice",
                         "\"all\" is not available in current choices", true, action, true));
                 }
+            } else if ("special".equals(id)) {
+                for (int i = 0; i < choiceBackings.size(); i++) {
+                    if ("special".equals(choiceBackings.get(i))) {
+                        resolvedIndex = i;
+                        break;
+                    }
+                }
+                if (resolvedIndex == null) {
+                    return chooseActionDone(buildChooseActionError(result, "invalid_choice",
+                        "\"special\" is not available in current choices", true, action, true));
+                }
             } else if ((method == ClientCallbackMethod.GAME_PLAY_MANA || method == ClientCallbackMethod.GAME_PLAY_XMANA) && effectiveManaPlan != null && effectiveManaPlan.length > 0) {
                 logger.info("[" + username + "] choose_action: mana_plan given for an open payment, ignoring choice " + id);
             } else {
@@ -484,6 +495,10 @@ public final class BridgeDecisionFlowService {
                             if (manaChoice instanceof UUID manaUuid) {
                                 sendUuidOrDie(gameId, manaUuid, "chooseAction:GAME_PLAY_MANA");
                                 result.action_taken = "tapped_mana_" + resolvedIndex;
+                                usedManaIndex = true;
+                            } else if ("special".equals(manaChoice)) {
+                                sendStringOrDie(gameId, "special", "chooseAction:GAME_PLAY_MANA_special");
+                                result.action_taken = "special_payment";
                                 usedManaIndex = true;
                             } else if (manaChoice instanceof ManaType manaType) {
                                 UUID manaPlayerId = getManaPoolPlayerId(gameId, processorState.gameState().lastGameView());

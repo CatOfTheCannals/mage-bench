@@ -613,6 +613,16 @@ public final class BridgePublishedQueryBuilder {
             }
         }
 
+        if (gameView != null && gameView.getSpecial()) {
+            var special = new HashMap<String, Object>();
+            special.put("index", manaChoiceList.size());
+            special.put("id", "special");
+            special.put("choice_type", "special_payment");
+            special.put("name", "Pay with delve, convoke, improvise or the like. Tap your lands FIRST: after this, no more mana abilities for this spell.");
+            manaChoiceList.add(special);
+            manaIndexToChoice.add("special");
+        }
+
         if (!manaChoiceList.isEmpty()) {
             result.response_type = "select";
             result.respond_with = "mana_plan=p1,p2 (several sources at once), or choice=pN (one source), or choice=no to cancel the spell or ability";
