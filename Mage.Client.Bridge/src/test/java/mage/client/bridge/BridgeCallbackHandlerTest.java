@@ -4660,6 +4660,78 @@ class BridgeCallbackHandlerTest {
             .containsExactly("Blue", "Red");
     }
 
+    /** Any answer that reaches XMage fails the test. */
+    private static BridgeMageClient clientThatMustNotAnswer() {
+        BridgeMageClient client = new BridgeMageClient("TestPlayer");
+        client.setSession((Session) Proxy.newProxyInstance(
+            Session.class.getClassLoader(), new Class<?>[]{Session.class},
+            (proxy, method, args) -> {
+                assertThat(method.getName()).doesNotStartWith("sendPlayer");
+                return defaultReturnValue(method.getReturnType());
+            }
+        ));
+        return client;
+    }
+
+    @Test
+    void refusesToSkipARequiredTarget() throws Exception {
+        UUID gameId = UUID.randomUUID();
+        BridgeCallbackHandler handler = clientThatMustNotAnswer().getCallbackHandler();
+        GameView view = gameView(90);
+        PendingAction action = new PendingAction(
+            gameId,
+            ClientCallbackMethod.GAME_TARGET,
+            new GameClientMessage(view, Collections.<String, Serializable>emptyMap(), "Select a creature to sacrifice",
+                new CardsView(), Set.of(UUID.randomUUID(), UUID.randomUUID()), true),
+            "Select a creature to sacrifice",
+            90
+        );
+        addActiveGame(handler, gameId);
+        setField(handler, "currentGameId", gameId);
+        setField(handler, "lastGameView", view);
+        setField(handler, "pendingAction", action);
+
+        ChooseActionTool.Result refused = handler.chooseAction(
+            null, null, false, null, null, null, null, null, null, null, null
+        );
+        assertThat(refused.success).isFalse();
+        assertThat(refused.error_code).isEqualTo("missing_param");
+        assertThat(refused.choices).hasSize(2);
+
+        ChooseActionTool.Result outOfRange = handler.chooseAction(
+            7, null, null, null, null, null, null, null, null, null, null
+        );
+        assertThat(outOfRange.error_code).isEqualTo("index_out_of_range");
+        assertThat(getField(handler, "pendingAction")).isSameAs(action);
+    }
+
+    @Test
+    void refusesAnAmountOutsideTheRange() throws Exception {
+        UUID gameId = UUID.randomUUID();
+        BridgeCallbackHandler handler = clientThatMustNotAnswer().getCallbackHandler();
+        GameView view = gameView(91);
+        PendingAction action = new PendingAction(
+            gameId,
+            ClientCallbackMethod.GAME_GET_AMOUNT,
+            new GameClientMessage(view, Collections.<String, Serializable>emptyMap(), "How many counters?", 0, 3),
+            "How many counters?",
+            91
+        );
+        addActiveGame(handler, gameId);
+        setField(handler, "currentGameId", gameId);
+        setField(handler, "lastGameView", view);
+        setField(handler, "pendingAction", action);
+
+        ChooseActionTool.Result result = handler.chooseAction(
+            null, null, null, 5, null, null, null, null, null, null, null
+        );
+
+        assertThat(result.success).isFalse();
+        assertThat(result.error_code).isEqualTo("invalid_amount");
+        assertThat(result.error).contains("5").contains("0-3");
+        assertThat(getField(handler, "pendingAction")).isSameAs(action);
+    }
+
     private static GameClientMessage multiAmountMessage(List<MultiAmountMessage> items, int min, int max) {
         return new GameClientMessage(null, Collections.<String, Serializable>emptyMap(), items, min, max);
     }

@@ -500,44 +500,31 @@ public final class BridgeDecisionFlowService {
                             break;
                         }
                         logChoiceOutOfRangeDiagnostic(method, resolvedIndex, choiceBackings, projectedChoices);
-                        if (!required) {
-                            return chooseActionDone(buildChooseActionError(result, "index_out_of_range",
-                                "Index " + resolvedIndex + " is out of range"
-                                    + " (valid: 0-" + (choiceBackings.size() - 1) + ")"
-                                    + ". Call get_action_choices to see current targets.", true, action, true));
-                        }
-                        logger.warn("[" + username + "] choose_action: index " + resolvedIndex
-                            + " out of range for required GAME_TARGET (choices="
-                            + choiceBackings.size() + "), auto-selecting");
-                    } else if (answer != null && !answer) {
-                        if (!required) {
-                            sendBooleanOrDie(gameId, false, "chooseAction:GAME_TARGET_cancel");
-                            result.action_taken = "cancelled";
+                        return chooseActionDone(buildChooseActionError(result, "index_out_of_range",
+                            "Index " + resolvedIndex + " is out of range"
+                                + " (valid: 0-" + (choiceBackings.size() - 1) + ")"
+                                + ". Call get_action_choices to see current targets.", true, action, true));
+                    }
+                    if (required) {
+                        Set<UUID> requiredTargets = findValidTargets(targetMsg);
+                        if (requiredTargets == null || requiredTargets.isEmpty()) {
+                            logger.error("[" + username + "] Required GAME_TARGET has no valid targets — cancelling to avoid infinite loop");
+                            sendBooleanOrDie(gameId, false, "chooseAction:GAME_TARGET_no_valid");
+                            result.action_taken = "cancelled_no_valid_targets";
                             break;
                         }
-                        logger.warn("[" + username + "] choose_action: answer=false invalid for required GAME_TARGET, auto-selecting");
-                    } else if (!required) {
                         return chooseActionDone(buildChooseActionError(result, "missing_param",
-                            "GAME_TARGET requires choice=pN to select a target, or choice=\"no\" to cancel targeting. Call get_action_choices first to see available targets.",
+                            "This target is required, so choice=\"no\" is not possible. Nothing was chosen. Pick one with choice=pN.",
                             true, action, true));
                     }
-
-                    Set<UUID> autoTargets = findValidTargets(targetMsg);
-                    if (autoTargets != null && !autoTargets.isEmpty()) {
-                        UUID firstTarget = selectDeterministicTarget(
-                            autoTargets,
-                            choiceBackings,
-                            targetMsg.getGameView() != null ? targetMsg.getGameView() : processorState.gameState().lastGameView()
-                        );
-                        logger.warn("[" + username + "] choose_action: auto-selecting first target for required GAME_TARGET");
-                        sendUuidOrDie(gameId, firstTarget, "chooseAction:GAME_TARGET_auto_select");
-                        result.action_taken = "auto_selected_required_target";
-                        result.warning = "Required target auto-selected. Use get_action_choices first, then index=N.";
-                    } else {
-                        logger.error("[" + username + "] Required GAME_TARGET has no valid targets — cancelling to avoid infinite loop");
-                        sendBooleanOrDie(gameId, false, "chooseAction:GAME_TARGET_no_valid");
-                        result.action_taken = "cancelled_no_valid_targets";
+                    if (answer != null && !answer) {
+                        sendBooleanOrDie(gameId, false, "chooseAction:GAME_TARGET_cancel");
+                        result.action_taken = "cancelled";
+                        break;
                     }
+                    return chooseActionDone(buildChooseActionError(result, "missing_param",
+                        "GAME_TARGET requires choice=pN to select a target, or choice=\"no\" to cancel targeting. Call get_action_choices first to see available targets.",
+                        true, action, true));
                 }
                 case GAME_CHOOSE_ABILITY -> {
                     if (resolvedIndex == null) {
@@ -634,9 +621,13 @@ public final class BridgeDecisionFlowService {
                             "Integer 'amount' required for GAME_GET_AMOUNT", true, action));
                     }
                     GameClientMessage msg = (GameClientMessage) data;
-                    int clamped = Math.max(msg.getMin(), Math.min(msg.getMax(), amount));
-                    sendIntegerOrDie(gameId, clamped, "chooseAction:GAME_GET_AMOUNT");
-                    result.action_taken = "amount_" + clamped;
+                    if (amount < msg.getMin() || amount > msg.getMax()) {
+                        return chooseActionDone(buildChooseActionError(result, "invalid_amount",
+                            "Amount " + amount + " is outside the range " + msg.getMin() + "-" + msg.getMax()
+                                + ". Nothing was chosen.", true, action));
+                    }
+                    sendIntegerOrDie(gameId, amount, "chooseAction:GAME_GET_AMOUNT");
+                    result.action_taken = "amount_" + amount;
                 }
                 case GAME_GET_MULTI_AMOUNT -> {
                     if (amounts == null) {
