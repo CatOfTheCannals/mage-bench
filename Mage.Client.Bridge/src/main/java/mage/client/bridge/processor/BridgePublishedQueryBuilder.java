@@ -544,7 +544,9 @@ public final class BridgePublishedQueryBuilder {
         }
 
         result.response_type = "boolean";
-        result.respond_with = "choice=yes (confirm) or choice=no (pass)";
+        result.respond_with = result.message != null && result.message.startsWith("Select ")
+            ? "choice=yes (confirm) or choice=no (skip)"
+            : "choice=no to pass";
         return List.of();
     }
 

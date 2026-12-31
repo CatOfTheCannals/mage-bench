@@ -132,7 +132,7 @@ public class BridgeClient {
                 false, // passPriorityCast
                 false, // passPriorityActivation
                 true, // autoOrderTrigger
-                1, // autoTargetLevel
+                0, // autoTargetLevel: the engine never picks a target
                 true, // useSameSettingsForReplacementEffects
                 false, // useFirstManaAbility
                 "" // userIdStr
