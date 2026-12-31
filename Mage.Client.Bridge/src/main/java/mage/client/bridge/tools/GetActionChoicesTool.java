@@ -23,7 +23,7 @@ public class GetActionChoicesTool {
                     "upkeep", "draw", "precombat_main", "begin_combat",
                     "declare_attackers", "declare_blockers",
                     "end_combat", "postcombat_main",
-                    "end_of_turn", "my_turn", "stack_resolved"
+                    "end_of_turn", "before_my_turn", "my_turn", "stack_resolved"
                 }
             ) String until,
             @Param(

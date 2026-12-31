@@ -118,13 +118,20 @@ public class BridgeClient {
         connection.setSocketWriteTimeout(30000);   // 30s (default 10s too short for large game states)
         connection.setNumberOfCallRetries(3);      // JBoss default (default 1 fails on transient errors)
 
+        // The server skips end steps and the moment before combat unless told otherwise; players need both.
+        UserSkipPrioritySteps stops = new UserSkipPrioritySteps();
+        stops.getYourTurn().setEndOfTurn(true);
+        stops.getOpponentTurn().setEndOfTurn(true);
+        stops.getOpponentTurn().setBeforeCombat(true);
+        stops.setStopOnDeclareBlockersWithZeroPermanents(true);
+
         // Set user data with allowRequestShowHandCards=true so spectators can see hands
         UserData userData = new UserData(
                 UserGroup.PLAYER,
                 0, // avatarId
                 true, // allowRequestShowHandCards - important for streaming spectators
                 false, // confirmEmptyManaPool — suppress "mana left in pool" GAME_ASK prompts
-                new UserSkipPrioritySteps(),
+                stops,
                 "world", // flagName
                 false, // askMoveToGraveOrder
                 true, // manaPoolAutomatic

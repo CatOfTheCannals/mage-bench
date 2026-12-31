@@ -14,6 +14,7 @@ public class PassPriorityTool {
         description = "Pass priority. Blocks until you have a pending action "
             + "(playable cards, combat, or non-priority action like mulligan/targeting). "
             + "With until: skip to a target step/phase; always stops for combat and non-priority actions. "
+            + "before_my_turn stops in the end step just before your turn. "
             + "When action_pending=true, includes choices so you can call choose_action immediately."
     )
     public static ActionResult execute(
@@ -24,7 +25,7 @@ public class PassPriorityTool {
                     "upkeep", "draw", "precombat_main", "begin_combat",
                     "declare_attackers", "declare_blockers",
                     "end_combat", "postcombat_main",
-                    "end_of_turn", "my_turn", "stack_resolved"
+                    "end_of_turn", "before_my_turn", "my_turn", "stack_resolved"
                 }
             ) String until,
             @Param(

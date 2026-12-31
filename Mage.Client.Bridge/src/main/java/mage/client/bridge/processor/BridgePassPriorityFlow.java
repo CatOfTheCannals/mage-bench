@@ -27,6 +27,8 @@ public final class BridgePassPriorityFlow {
     private PhaseStep targetStep = null;
     private boolean yieldUntilMyTurn = false;
     private boolean yieldUntilEndOfTurn = false;
+    private boolean yieldBeforeMyTurn = false;
+    private boolean ownStackAtStart = false;
     private boolean yieldUntilStackResolved = false;
     private UUID yieldUntilStackResolvedObjectId = null;
     private int yieldStartTurn = -1;
@@ -99,9 +101,33 @@ public final class BridgePassPriorityFlow {
                 return;
             }
 
+
+            if (ownStackAtStart && actionView != null && (actionView.getStack() == null || actionView.getStack().isEmpty())) {
+                ownStackAtStart = false;      // the player's own turn is not skipped just because a trigger was waiting
+                if (context.username().equals(actionView.getActivePlayerName()) && hasPlayableCards(actionView)) {
+                    finish(context.stackResolvedResult(action, boardCursorParam), action, actionView, true);
+                    return;
+                }
+            }
+
+            if (yieldBeforeMyTurn) {
+                GameView gv = actionView;
+                boolean mine = gv != null && context.username().equals(gv.getActivePlayerName());
+                boolean lastEndStep = gv != null && (gv.getStep() == PhaseStep.END_TURN || gv.getStep() == PhaseStep.CLEANUP)
+                    && context.username().equals(nextPlayer(gv));
+                if (lastEndStep || (mine && gv.getTurn() != yieldStartTurn)) {
+                    finish(context.pendingActionResult(action, lastEndStep ? "end_step_before_my_turn" : "my_turn", boardCursorParam), action, actionView, true);
+                    return;
+                }
+                context.clearPendingActionIfCurrent(action);
+                context.sendBooleanOrDie(action.gameId(), false, "passPriority:yield_before_my_turn");
+                actionsPassed++;
+                continue;
+            }
+
             if (yieldUntilMyTurn) {
                 GameView gv = actionView;
-                if (gv != null && context.username().equals(gv.getActivePlayerName())) {
+                if (gv != null && context.username().equals(gv.getActivePlayerName()) && gv.getTurn() != yieldStartTurn) {      // called during my own turn it means the next one
                     yieldUntilMyTurn = false;
                 } else {
                     context.clearPendingActionIfCurrent(action);
@@ -163,6 +189,12 @@ public final class BridgePassPriorityFlow {
                     viewForPlayableCheck,
                     true
                 );
+                return;
+            }
+
+            if (until == null && actionsPassed > 0 && actionView != null && context.username().equals(actionView.getActivePlayerName())
+                    && actionView.getStep() == PhaseStep.PRECOMBAT_MAIN && (actionView.getStack() == null || actionView.getStack().isEmpty())) {
+                finish(context.pendingActionResult(action, "your_main_phase", boardCursorParam), action, actionView, true);      // never run past the player's own main phase
                 return;
             }
 
@@ -228,6 +260,14 @@ public final class BridgePassPriorityFlow {
 
         PhaseStep stepTarget = STEP_PHASES.get(until);
         if (stepTarget != null) {
+            GameView shown = context.lastGameView();
+            if (shown != null && shown.getStep() != null && (shown.getStep() == stepTarget || shown.getStep().isAfter(stepTarget))) {
+                var late = new ActionResult();
+                late.error = "Nothing happened: this turn is already at " + shown.getStep() + ", so until=" + until + " has nothing to skip. "
+                    + "Use pass_priority() to pass once, or until=\"end_of_turn\", \"before_my_turn\" or \"my_turn\".";
+                finish(late, null, shown, context.currentPendingAction() != null);
+                return false;
+            }
             targetStep = stepTarget;
             return true;
         }
@@ -276,13 +316,36 @@ public final class BridgePassPriorityFlow {
             armedClientSideYield = true;
         }
 
+        if ("before_my_turn".equals(until)) {
+            yieldBeforeMyTurn = true;
+            armedClientSideYield = true;
+        }
+
         if (armedClientSideYield && currentAction != null) {
+            if (context.detectCombatSelect(currentAction) != null) {
+                finish(context.pendingActionResult(currentAction, "combat", boardCursorParam), currentAction, extractGameView(currentAction), true);
+                return false;
+            }
+            GameView shown = extractGameView(currentAction);
+            ownStackAtStart = !yieldUntilStackResolved && shown != null && context.username().equals(shown.getActivePlayerName())
+                && shown.getStack() != null && !shown.getStack().isEmpty();
             lastSeenGameSeq = currentAction.gameSeq();
             context.clearPendingActionIfCurrent(currentAction);
             context.sendBooleanOrDie(gameId, false, "passPriority:yield_arm");
             actionsPassed++;
         }
         return armedClientSideYield;
+    }
+
+    /** Name of the player whose turn comes after the active player's; players who left are skipped. */
+    private static String nextPlayer(GameView gameView) {
+        List<mage.view.PlayerView> players = gameView.getPlayers().stream().filter(p -> !p.hasLeft()).toList();
+        for (int i = 0; i < players.size(); i++) {
+            if (players.get(i).getName().equals(gameView.getActivePlayerName())) {
+                return players.get((i + 1) % players.size()).getName();
+            }
+        }
+        return null;
     }
 
     private boolean hasPlayableCards(GameView gameView) {
@@ -410,6 +473,6 @@ public final class BridgePassPriorityFlow {
         "postcombat_main", PhaseStep.POSTCOMBAT_MAIN
     );
 
-    private static final List<String> CLIENT_SIDE_YIELDS = List.of("my_turn", "end_of_turn", "stack_resolved");
+    private static final List<String> CLIENT_SIDE_YIELDS = List.of("my_turn", "before_my_turn", "end_of_turn", "stack_resolved");
     private static final long ZOMBIE_GAME_TIMEOUT_MS = 60 * 60 * 1000;
 }
