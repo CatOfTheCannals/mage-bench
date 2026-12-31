@@ -203,7 +203,7 @@ public final class BridgePassPriorityFlow {
                 return;
             }
 
-            if (until == null && actionsPassed > 0 && actionView != null && context.username().equals(actionView.getActivePlayerName())
+            if ((until == null || "my_turn".equals(until)) && actionsPassed > 0 && actionView != null && context.username().equals(actionView.getActivePlayerName())
                     && actionView.getStep() == PhaseStep.PRECOMBAT_MAIN && (actionView.getStack() == null || actionView.getStack().isEmpty())) {
                 finish(context.pendingActionResult(action, "your_main_phase", boardCursorParam), action, actionView, true);      // never run past the player's own main phase
                 return;
