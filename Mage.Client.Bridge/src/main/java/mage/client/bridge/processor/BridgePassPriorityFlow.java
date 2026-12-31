@@ -102,6 +102,10 @@ public final class BridgePassPriorityFlow {
             }
 
             if (yieldUntilMyTurn || yieldUntilEndOfTurn || yieldBeforeMyTurn || targetStep != null) {
+                if (INTERRUPT_DIR != null && actionsPassed > 0 && java.nio.file.Files.exists(java.nio.file.Path.of(INTERRUPT_DIR, context.username() + ".knock"))) {
+                    finish(context.pendingActionResult(action, "interrupted", boardCursorParam), action, actionView, true);
+                    return;
+                }
                 String news = context.newsForPlayer(actionView);
                 if (news != null && hasPlayableCards(actionView)) {
                     finish(context.pendingActionResult(action, news, boardCursorParam, built -> built.has_playable_cards = true), action, actionView, true);
@@ -482,5 +486,7 @@ public final class BridgePassPriorityFlow {
     );
 
     private static final List<String> CLIENT_SIDE_YIELDS = List.of("my_turn", "before_my_turn", "end_of_turn", "stack_resolved");
+    /** Optional: a file NAME.knock in this folder ends a running skip of the player NAME, e.g. when another program has news. Off by default. */
+    private static final String INTERRUPT_DIR = System.getProperty("xmage.bridge.interruptDir");
     private static final long ZOMBIE_GAME_TIMEOUT_MS = 60 * 60 * 1000;
 }
