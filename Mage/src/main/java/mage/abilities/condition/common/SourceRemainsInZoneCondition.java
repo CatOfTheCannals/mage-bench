@@ -6,26 +6,25 @@ import mage.constants.Zone;
 import mage.game.Game;
 
 /**
+ * For effects that last "for as long as {this} remains on the battlefield".
+ * <p>
+ * The source must be the same object that started the effect: a card that left the zone and came back is a new object (400.7).
  *
  * @author LevelX2
  */
 public class SourceRemainsInZoneCondition implements Condition {
 
     private final Zone zone;
-    private int timesChangedZones = -1;
 
     public SourceRemainsInZoneCondition(Zone zone) {
         this.zone = zone;
-        this.timesChangedZones = -1;
     }
 
     @Override
     public boolean apply(Game game, Ability source) {
-        if (timesChangedZones == -1) { // Only changed on first execution 
-            timesChangedZones = game.getState().getZoneChangeCounter(source.getSourceId());
-        }
-        return (timesChangedZones == game.getState().getZoneChangeCounter(source.getSourceId())
-                && zone.equals(game.getState().getZone(source.getSourceId())));
+        // conditions are shared by all copies of the card's ability, so don't store any data here
+        return source.getStackMomentSourceZCC() == game.getState().getZoneChangeCounter(source.getSourceId())
+                && zone.equals(game.getState().getZone(source.getSourceId()));
     }
 
     @Override

@@ -50,4 +50,34 @@ public class TheAkroanWarTest extends CardTestPlayerBase {
         assertGraveyardCount(playerB, "Memnite", 1);
         assertPermanentCount(playerB, "Grizzly Bears", 1);
     }
+
+    @Test
+    public void test_ReturnedToBattlefield() {
+        // Exile target creature or enchantment, then return it to the battlefield under its owner's control.
+        addCard(Zone.HAND, playerA, "Flicker of Fate", 1); // {1}{W}
+        addCard(Zone.HAND, playerA, war, 1);
+        addCard(Zone.BATTLEFIELD, playerA, "Mountain", 4);
+        addCard(Zone.BATTLEFIELD, playerA, "Plains", 2);
+        //
+        addCard(Zone.BATTLEFIELD, playerB, "Grizzly Bears", 1);
+        addCard(Zone.BATTLEFIELD, playerB, "Memnite", 1);
+
+        // first life of the saga: control of bears
+        castSpell(1, PhaseStep.PRECOMBAT_MAIN, playerA, war);
+        addTarget(playerA, "Grizzly Bears");
+        waitStackResolved(1, PhaseStep.PRECOMBAT_MAIN);
+        checkPermanentCount("before flicker", 1, PhaseStep.PRECOMBAT_MAIN, playerA, "Grizzly Bears", 1);
+
+        // second life of the saga: bears go back, control of memnite
+        castSpell(1, PhaseStep.POSTCOMBAT_MAIN, playerA, "Flicker of Fate", war);
+        addTarget(playerA, "Memnite");
+
+        setStrictChooseMode(true);
+        setStopAt(1, PhaseStep.END_TURN);
+        execute();
+
+        assertPermanentCount(playerA, war, 1);
+        assertPermanentCount(playerB, "Grizzly Bears", 1);
+        assertPermanentCount(playerA, "Memnite", 1);
+    }
 }
