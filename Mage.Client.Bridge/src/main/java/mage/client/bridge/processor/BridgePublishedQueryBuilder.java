@@ -349,7 +349,8 @@ public final class BridgePublishedQueryBuilder {
         var choiceList = new ArrayList<Map<String, Object>>();
         var indexToUuid = new ArrayList<Object>();
 
-        if (playable != null && !playable.isEmpty()) {
+        // Nobody has priority while attackers or blockers are declared, so XMage ignores spells here.
+        if (playable != null && !playable.isEmpty() && !isCombatDeclaration(data)) {
             var sortedPlayable = new ArrayList<>(playable.getObjects().entrySet());
             sortedPlayable.sort(Comparator.<Map.Entry<UUID, PlayableObjectStats>, String>comparing(entry -> {
                 CardView cardView = processorServices.viewLocator().findCardViewById(entry.getKey(), gameView);
@@ -546,6 +547,11 @@ public final class BridgePublishedQueryBuilder {
         result.response_type = "boolean";
         result.respond_with = "choice=yes (confirm) or choice=no (pass)";
         return List.of();
+    }
+
+    private static boolean isCombatDeclaration(Object data) {
+        return data instanceof GameClientMessage message && message.getOptions() != null
+            && (message.getOptions().containsKey("possibleAttackers") || message.getOptions().containsKey("possibleBlockers"));
     }
 
     private List<Object> buildManaChoices(ActionResult result, Object data, GameView gameView) {

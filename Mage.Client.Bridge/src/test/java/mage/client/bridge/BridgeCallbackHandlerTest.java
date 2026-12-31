@@ -4741,6 +4741,44 @@ class BridgeCallbackHandlerTest {
         assertThat(((PendingAction) getField(handler, "pendingAction")).data()).isSameAs(select);
     }
 
+    @Test
+    void combatDeclarationsDoNotOfferSpells() throws Exception {
+        UUID gameId = UUID.randomUUID();
+        UUID playerId = UUID.randomUUID();
+        UUID spellId = UUID.randomUUID();
+        UUID creatureId = UUID.randomUUID();
+        PlayerView player = playerView(playerId, "TestPlayer", "p99");
+        @SuppressWarnings("unchecked")
+        Map<UUID, Object> battlefield = (Map<UUID, Object>) getField(player, "battlefield");
+        battlefield.put(creatureId, permanentView(creatureId, "p1", "Grizzly Bears", false));
+        CardsView hand = new CardsView();
+        hand.put(spellId, cardView(spellId, "p2", "Giant Growth"));
+        GameView view = gameView(120, List.of(player), new CardsView());
+        setField(view, "myPlayerId", playerId);
+        setField(view, "myHand", hand);
+        setField(view, "canPlayObjects", playableObjects(Map.of(spellId, playStats("Cast Giant Growth"))));
+        GameClientMessage select = new GameClientMessage(
+            view, combatSelect(120, "possibleBlockers", creatureId).getOptions(), "Select blockers");
+
+        BridgeCallbackHandler handler = new BridgeMageClient("TestPlayer").getCallbackHandler();
+        BridgeProcessor processor = (BridgeProcessor) getDirectField(handler, "processor");
+        BridgeDecisionState decisionState = (BridgeDecisionState) getProcessorStateField(handler, "decisionState");
+        BridgeGameState gameState = (BridgeGameState) getProcessorStateField(handler, "gameState");
+        BridgePublishedQueryState publishedQueryState =
+            (BridgePublishedQueryState) getDirectField(handler, "publishedQueryState");
+        processor.submit(BridgeCommand.of(() -> {
+            gameState.activateGame(gameId, playerId);
+            publishedQueryState.projectGameState(view, 1, "test_init");
+            decisionState.replacePendingAction(new PendingAction(
+                gameId, ClientCallbackMethod.GAME_SELECT, select, "Select blockers", 120));
+            return null;
+        }));
+
+        assertThat(handler.getActionChoices(null).choices)
+            .extracting(choice -> choice.get("id"))
+            .containsExactly("p1");
+    }
+
     private static GameClientMessage multiAmountMessage(List<MultiAmountMessage> items, int min, int max) {
         return new GameClientMessage(null, Collections.<String, Serializable>emptyMap(), items, min, max);
     }
