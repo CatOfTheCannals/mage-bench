@@ -252,7 +252,31 @@ public final class BridgeChooseActionFlow {
             return;
         }
 
+        if (batchPhase == BatchPhase.ATTACKERS_WAITING_FOR_NEXT_SELECT && action.method() == ClientCallbackMethod.GAME_TARGET && defenderOf(batchIndex - 1) != null) {
+            UUID defender = null;
+            try {
+                defender = context.resolveShortId(defenderOf(batchIndex - 1));
+            } catch (IllegalArgumentException e) {
+                partialResult.warning = "Unknown player or permanent to attack: " + defenderOf(batchIndex - 1);
+            }
+            Set<UUID> valid = context.validTargets(action);
+            if (defender != null && valid != null && valid.contains(defender)) {
+                context.clearPendingActionIfCurrent(action);
+                context.sendUuidOrDie(action.gameId(), defender, "batchAttack:defender");
+                phase = Phase.WAITING_FOR_BATCH_CALLBACK;
+                return;
+            }
+            if (defender != null) {
+                partialResult.warning = attackerOf(batchIndex - 1) + " cannot attack " + defenderOf(batchIndex - 1) + ": choose who it attacks.";
+            }
+        }
+
         if (batchPhase == BatchPhase.ATTACKERS_WAITING_FOR_NEXT_SELECT && !isAttackersCombatSelect(action)) {
+            if (batchIndex < input.attackers().length) {
+                String rest = String.join(",", java.util.Arrays.copyOfRange(input.attackers(), batchIndex, input.attackers().length));
+                partialResult.warning = (partialResult.warning == null ? "" : partialResult.warning + " ")
+                    + "NOT attacking yet: " + rest + ". Answer this question, then declare them again (attackers=\"attacker:player\" names the player at once).";
+            }
             transitionBatchToNextDecision(false);
             return;
         }
@@ -264,7 +288,7 @@ public final class BridgeChooseActionFlow {
 
         possibleCombatants = extractUuidOptionList(action, "possibleAttackers");
         while (batchIndex < input.attackers().length) {
-            String shortId = input.attackers()[batchIndex];
+            String shortId = attackerOf(batchIndex);
             UUID attackerUuid = resolveCombatant(shortId, "not a valid attacker");
             if (attackerUuid == null) {
                 batchIndex++;
@@ -280,9 +304,25 @@ public final class BridgeChooseActionFlow {
             return;
         }
 
+        if (!batchFailed.isEmpty()) {
+            leaveOpen(action, "attack");
+            return;
+        }
         context.clearPendingActionIfCurrent(action);
         context.sendBooleanOrDie(action.gameId(), true, "batchAttack:confirm");
         transitionBatchToNextDecision(false);
+    }
+
+    private String attackerOf(int index) {
+        String entry = input.attackers()[index];
+        int colon = entry.indexOf(':');
+        return colon < 0 ? entry : entry.substring(0, colon);
+    }
+
+    private String defenderOf(int index) {
+        String entry = input.attackers()[index];
+        int colon = entry.indexOf(':');
+        return colon < 0 || colon == entry.length() - 1 ? null : entry.substring(colon + 1);
     }
 
     private boolean isAttackersCombatSelect(PendingAction action) {
@@ -320,6 +360,10 @@ public final class BridgeChooseActionFlow {
                     return;
                 }
 
+                if (!batchFailed.isEmpty()) {
+                    leaveOpen(action, "block");
+                    return;
+                }
                 context.clearPendingActionIfCurrent(action);
                 context.sendBooleanOrDie(action.gameId(), true, "batchBlock:confirm");
                 transitionBatchToNextDecision(false);
@@ -382,6 +426,16 @@ public final class BridgeChooseActionFlow {
         batchIndex++;
         batchPhase = BatchPhase.BLOCKERS_WAITING_FOR_BLOCKER_SELECT;
         return false;
+    }
+
+    /** A refused attacker or blocker must not count as "that is all": the question stays open and the player decides again. */
+    private void leaveOpen(PendingAction action, String what) {
+        finalizeBatchResult(false);
+        partialResult.error = partialResult.error + ". Your " + what + " is NOT confirmed yet. Declared so far: "
+            + (batchDeclared.isEmpty() ? "nothing" : batchDeclared.toString())
+            + ". Declare more, or finish with choice=\"yes\".";
+        context.finishBatchChooseActionWithNextDecision(partialResult, action);
+        result.complete(partialResult);
     }
 
     private void transitionBatchToNextDecision(boolean interrupted) {

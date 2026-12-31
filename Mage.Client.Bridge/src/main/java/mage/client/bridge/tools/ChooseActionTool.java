@@ -61,7 +61,7 @@ public class ChooseActionTool {
                 + "You pay yourself: name enough sources for the whole cost. If something is missing you are asked and can go on; "
                 + "it also works alone (without choice) while a payment is open.") String mana_plan,
             @Param(description = "Not used: mana is never tapped for you.") Boolean auto_tap,
-            @Param(description = "Batch attack: comma-separated IDs (e.g. \"p1,p2\") or \"all\". "
+            @Param(description = "Batch attack: comma-separated IDs with the player to attack (e.g. \"p11:p2,p12:p3\") or \"all\". "
                 + "Auto-confirms.") String attackers,
             @Param(description = "Batch block: comma-separated \"blocker:attacker\" pairs "
                 + "(e.g. \"p5:p1,p6:p2\"). Auto-confirms.") String blockers) {

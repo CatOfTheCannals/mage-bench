@@ -329,6 +329,19 @@ public final class BridgeDecisionFlowService {
                     }
                 }
                 if (resolvedIndex == null) {
+                    String combat = detectCombatSelect(action);
+                    if ("blockers".equals(combat)) {
+                        return chooseActionDone(buildChooseActionError(result, "not_now",
+                            "No spells or abilities while you declare blockers, and " + id + " is not a possible blocker. "
+                                + "Nothing happened. Finish blocking first: blockers=\"blocker:attacker\" or choice=\"no\" for no blocks. "
+                                + "Right after that, before damage, you get a chance to cast.", true, action, true));
+                    }
+                    if ("attackers".equals(combat)) {
+                        return chooseActionDone(buildChooseActionError(result, "not_now",
+                            "No spells or abilities while you declare attackers, and " + id + " is not a possible attacker. "
+                                + "Nothing happened. Finish attacking first: attackers=\"p1:p2\" (attacker:player) or choice=\"no\" for no attack. "
+                                + "Right after that you get a chance to cast.", true, action, true));
+                    }
                     return chooseActionDone(buildChooseActionError(result, "invalid_choice",
                         "Object " + id + " not found in current choices", true, action, true));
                 }
@@ -785,6 +798,14 @@ public final class BridgeDecisionFlowService {
     }
 
     public UUID resolveShortId(String shortId) {
+        GameView view = processorState.gameState().lastGameView();
+        if (view != null) {
+            for (PlayerView player : view.getPlayers()) {
+                if (player.getName().equalsIgnoreCase(shortId)) {
+                    return player.getPlayerId();
+                }
+            }
+        }
         return processorServices.shortIds().resolve(shortId);
     }
 

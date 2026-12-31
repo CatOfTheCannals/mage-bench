@@ -360,6 +360,10 @@ public final class BridgePublishedQueryBuilder {
                 gameView
             )));
 
+            if (data instanceof GameClientMessage combatMsg && combatMsg.getOptions() != null
+                    && (combatMsg.getOptions().containsKey("possibleAttackers") || combatMsg.getOptions().containsKey("possibleBlockers"))) {
+                sortedPlayable.clear();      // spells and abilities cannot be used while attackers or blockers are being declared
+            }
             int idx = 0;
             for (Map.Entry<UUID, PlayableObjectStats> entry : sortedPlayable) {
                 UUID objectId = entry.getKey();
@@ -534,9 +538,9 @@ public final class BridgePublishedQueryBuilder {
             result.choices = choiceList;
             String combatPhase = result.combat_phase;
             if ("declare_attackers".equals(combatPhase)) {
-                result.respond_with = "attackers=p1,p2,... or choice=yes (confirm) or choice=no (skip)";
+                result.respond_with = "attackers=p5:p2,p6:p3 (attacker:player to attack) or choice=yes (confirm) or choice=no (skip). No spells now; you can cast right after.";
             } else if ("declare_blockers".equals(combatPhase)) {
-                result.respond_with = "blockers=p5:p1,p6:p2 (blocker:attacker) or choice=yes (confirm) or choice=no (skip)";
+                result.respond_with = "blockers=p5:p1,p6:p2 (blocker:attacker) or choice=yes (confirm) or choice=no (no blocks). No spells now; you can cast right after, before damage.";
             } else {
                 result.respond_with = "choice=pN to play, or choice=no to pass";
             }
