@@ -31,6 +31,7 @@ import mage.client.bridge.tools.GetGameHistoryTool;
 import mage.client.bridge.tools.GetGameStateTool;
 import mage.client.bridge.tools.GetOracleTextTool;
 import mage.constants.CardType;
+import mage.constants.ManaType;
 import mage.game.BridgeLogEntry;
 import mage.constants.PhaseStep;
 import mage.constants.PlayerAction;
@@ -4832,6 +4833,36 @@ class BridgeCallbackHandlerTest {
         assertThat(result.success).isTrue();
         assertThat(result.mana_plan_set).isTrue();
         assertThat(sent).containsExactly(targetId, plannedForest);
+    }
+
+    @Test
+    void poolManaPaysTheGenericPartOfAColoredCost() throws Exception {
+        UUID playerId = UUID.randomUUID();
+        List<Object> sent = new ArrayList<>();
+        BridgeMageClient client = workerClient((proxy, method, args) -> {
+            if ("sendPlayerManaType".equals(method.getName())) {
+                sent.add(args[args.length - 1]);
+                return true;
+            }
+            return defaultReturnValue(method.getReturnType());
+        });
+        BridgeCallbackHandler handler = client.getCallbackHandler();
+        PlayerView player = playerView(playerId, "worker", "p99");
+        setField(player, "manaPool", manaPoolView(0, 1, 0, 0, 0, 0));
+        GameView manaView = gameView(80, List.of(player), new CardsView());
+        setField(manaView, "myPlayerId", playerId);
+        setField(manaView, "canPlayObjects", new PlayableObjectsList());
+        PendingAction action = new PendingAction(
+            UUID.randomUUID(),
+            ClientCallbackMethod.GAME_PLAY_MANA,
+            new GameClientMessage(manaView, Collections.<String, Serializable>emptyMap(), "Pay {1}{R}"),
+            "Pay {1}{R}",
+            80
+        );
+        setField(handler, "pendingAction", action);
+
+        assertThat(invokeDecisionBoundaryStatus(handler, action, "test")).isEqualTo("AUTO_HANDLED");
+        assertThat(sent).containsExactly(ManaType.GREEN);
     }
 
     private static GameClientMessage multiAmountMessage(List<MultiAmountMessage> items, int min, int max) {

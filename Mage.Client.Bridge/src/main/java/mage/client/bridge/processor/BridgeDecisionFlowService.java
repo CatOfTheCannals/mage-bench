@@ -57,6 +57,7 @@ public final class BridgeDecisionFlowService {
     private static final Pattern REGEX_BLACK = Pattern.compile("\\x7b.{0,2}B.{0,2}\\x7d");
     private static final Pattern REGEX_RED = Pattern.compile("\\x7b.{0,2}R.{0,2}\\x7d");
     private static final Pattern REGEX_GREEN = Pattern.compile("\\x7b.{0,2}G.{0,2}\\x7d");
+    private static final Pattern REGEX_GENERIC = Pattern.compile("\\x7b\\d+\\x7d");
     private static final Pattern REGEX_COLORLESS = Pattern.compile("\\x7b.{0,2}C.{0,2}\\x7d");
     private static final int MAX_POOL_MANA_ATTEMPTS = 10;
 
@@ -1495,7 +1496,8 @@ public final class BridgeDecisionFlowService {
         }
         var orderedChoices = new ArrayList<ManaType>();
         boolean hasExplicitSymbols = addExplicitPoolChoices(orderedChoices, manaPool, promptText);
-        if (hasExplicitSymbols) {
+        // Any mana can pay a generic part, so {1}{R} is not limited to red.
+        if (hasExplicitSymbols && !REGEX_GENERIC.matcher(promptText).find()) {
             return orderedChoices;
         }
         addPreferredPoolManaChoice(orderedChoices, manaPool, ManaType.WHITE);
