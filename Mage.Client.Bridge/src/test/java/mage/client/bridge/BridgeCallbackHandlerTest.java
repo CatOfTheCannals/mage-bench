@@ -4300,7 +4300,7 @@ class BridgeCallbackHandlerTest {
     }
 
     @Test
-    void transitionToDecisionBoundaryAutoHandlesStoredManaAction() throws Exception {
+    void transitionToDecisionBoundaryNeverPaysForThePlayer() throws Exception {
         BridgeMageClient client = new BridgeMageClient("TestPlayer");
         BridgeCallbackHandler handler = client.getCallbackHandler();
 
@@ -4345,9 +4345,9 @@ class BridgeCallbackHandlerTest {
         setField(handler, "pendingAction", action);
 
         assertThat(invokeDecisionBoundaryStatus(handler, action, "test"))
-            .isEqualTo("AUTO_HANDLED");
-        assertThat(sendPlayerUuidCalls.get()).isEqualTo(1);
-        assertThat(getField(handler, "pendingAction")).isNull();
+            .isEqualTo("READY");
+        assertThat(sendPlayerUuidCalls.get()).isEqualTo(0);
+        assertThat(getField(handler, "pendingAction")).isSameAs(action);
     }
 
     @Test

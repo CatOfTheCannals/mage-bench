@@ -615,7 +615,7 @@ public final class BridgePublishedQueryBuilder {
 
         if (!manaChoiceList.isEmpty()) {
             result.response_type = "select";
-            result.respond_with = "choice=pN to tap, or choice=no to cancel";
+            result.respond_with = "mana_plan=p1,p2 (several sources at once), or choice=pN (one source), or choice=no to cancel the spell or ability";
             result.choices = manaChoiceList;
             return manaIndexToChoice;
         }

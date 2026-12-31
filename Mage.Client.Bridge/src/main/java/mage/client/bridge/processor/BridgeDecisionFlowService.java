@@ -315,6 +315,8 @@ public final class BridgeDecisionFlowService {
                     return chooseActionDone(buildChooseActionError(result, "invalid_choice",
                         "\"all\" is not available in current choices", true, action, true));
                 }
+            } else if ((method == ClientCallbackMethod.GAME_PLAY_MANA || method == ClientCallbackMethod.GAME_PLAY_XMANA) && effectiveManaPlan != null && effectiveManaPlan.length > 0) {
+                logger.info("[" + username + "] choose_action: mana_plan given for an open payment, ignoring choice " + id);
             } else {
                 UUID resolvedUuid = processorServices.shortIds().tryResolve(id);
                 if (resolvedUuid == null) {
@@ -400,9 +402,10 @@ public final class BridgeDecisionFlowService {
                                     processorState.interactionState().setManaPlan(parsedPlan, !(autoTap != null && !autoTap));
                                     result.mana_plan_set = true;
                                     result.mana_plan_size = parsedPlan.size();
-                                } else if (autoTap != null && autoTap) {
+                                } else {
                                     processorState.interactionState().clearManaPlan();
                                 }
+                                processorState.interactionState().setPaymentProblem(null);
                                 sendUuidOrDie(gameId, chosenUuid, "chooseAction:GAME_SELECT_index");
                                 result.action_taken = "selected_" + resolvedIndex;
                                 usedIndex = true;
@@ -429,6 +432,26 @@ public final class BridgeDecisionFlowService {
                 }
                 case GAME_PLAY_MANA, GAME_PLAY_XMANA -> {
                     boolean usedManaIndex = false;
+                    if (effectiveManaPlan != null) {
+                        List<BridgeManaPlanEntry> retryPlan;
+                        try {
+                            retryPlan = parseManaPlan(effectiveManaPlan);
+                        } catch (IllegalArgumentException e) {
+                            return chooseActionDone(buildChooseActionError(result, "invalid_mana_plan",
+                                "Invalid mana_plan: " + e.getMessage() + ". Expected something like \"p1,p2:0,RED\". The payment is still open.", true, action, true));
+                        }
+                        processorState.interactionState().setManaPlan(retryPlan, false);
+                        processorState.interactionState().setPaymentProblem(null);
+                        if (!handleGamePlayManaAuto(gameId, (GameClientMessage) data)) {
+                            return chooseActionDone(buildChooseActionError(result, "payment_failed",
+                                processorState.interactionState().paymentProblem(), true, action, true));
+                        }
+                        result.mana_plan_set = true;
+                        result.mana_plan_size = retryPlan.size();
+                        result.action_taken = "paying";
+                        break;
+                    }
+                    processorState.interactionState().setPaymentProblem(null);
                     if (resolvedIndex != null) {
                         if (resolvedIndex < 0 || resolvedIndex >= choiceBackings.size()) {
                             logChoiceOutOfRangeDiagnostic(method, resolvedIndex, choiceBackings, projectedChoices);
@@ -466,21 +489,14 @@ public final class BridgeDecisionFlowService {
                         boolean cancel = false;
                         if (answer != null && !answer) {
                             cancel = true;
-                        } else if (answer != null && answer && choiceBackings.isEmpty()) {
-                            logger.warn("[" + username + "] choose_action: answer=true for GAME_PLAY_MANA with no mana sources, auto-cancelling");
-                            cancel = true;
                         }
                         if (cancel) {
-                            UUID payingForId = extractPayingForId(action.message());
-                            if (payingForId != null) {
-                                processorState.interactionState().markFailedManaCast(payingForId);
-                            }
                             processorState.interactionState().clearManaPlan();
                             sendBooleanOrDie(gameId, false, "chooseAction:GAME_PLAY_MANA_cancel");
                             result.action_taken = "cancelled_spell";
                         } else {
                             return chooseActionDone(buildChooseActionError(result, "missing_param",
-                                "GAME_PLAY_MANA requires choice=pN to choose a mana source, or choice=\"no\" to cancel the spell. Call get_action_choices first to see available mana sources.",
+                                "You are paying for a spell or ability: mana_plan=\"p1,p2\" pays several at once, choice=pN pays with one source, choice=\"no\" cancels it.",
                                 true, action, true));
                         }
                     }
@@ -1012,6 +1028,10 @@ public final class BridgeDecisionFlowService {
             return;
         }
         result.mergeFrom(choices);
+        String paymentProblem = processorState.interactionState().paymentProblem();
+        if (paymentProblem != null && (action.method() == ClientCallbackMethod.GAME_PLAY_MANA || action.method() == ClientCallbackMethod.GAME_PLAY_XMANA)) {
+            result.warning = paymentProblem;
+        }
     }
 
     private DecisionBoundaryTransition transitionToDecisionBoundary(PendingAction action, String source) {
@@ -1525,13 +1545,18 @@ public final class BridgeDecisionFlowService {
         }
     }
 
-    private boolean cancelSpellFromBadManaPlan(UUID gameId, UUID payingForId) {
-        processorState.interactionState().markFailedManaCast(payingForId);
+    /** The payment stays open: nothing is paid or cancelled for the player, who gets the reason and may try again. */
+    private boolean askForPayment(String problem) {
         processorState.interactionState().clearManaPlan();
-        processorState.gameLogState().addSystemMessage("[System] Spell cancelled — mana plan was incorrect or incomplete.");
-        eventLogger.log("SPELL_CANCELLED", processorState.gameState().currentGameId(), "mana plan was incorrect or incomplete");
-        sendBooleanOrDie(gameId, false, "cancelSpellFromBadManaPlan");
-        return true;
+        processorState.interactionState().setPaymentProblem(problem
+            + " The spell or ability is NOT cancelled: go on paying with mana_plan=\"p1,p2\" or choice=pN from the choices, "
+            + "or give it up with choice=\"no\" (then what you tapped for it untaps again).");
+        return false;
+    }
+
+    private static String plainPrompt(String message) {
+        String text = BridgePromptFormatting.stripHtml(message == null ? "" : message);
+        return text == null ? "" : text.trim();
     }
 
     private UUID getManaPoolPlayerId(UUID gameId, GameView gameView) {
@@ -1550,150 +1575,44 @@ public final class BridgeDecisionFlowService {
 
         String messageText = message.getMessage();
         UUID payingForId = extractPayingForId(messageText);
-
+        String prompt = plainPrompt(messageText);
         List<BridgeManaPlanEntry> plan = processorState.interactionState().manaPlan();
-        if (plan != null && !plan.isEmpty()) {
-            BridgeManaPlanEntry entry = plan.remove(0);
-
-            if ("tap".equals(entry.type())) {
-                processorState.interactionState().setManaPlanAbilityIndex(entry.abilityIndex());
-                UUID targetId = processorServices.shortIds().tryResolve(entry.value());
-                if (targetId == null) {
-                    logger.warn("[" + username + "] Mana plan: unknown short ID '" + entry.value() + "', cancelling spell");
-                    return cancelSpellFromBadManaPlan(gameId, payingForId);
-                }
-                PlayableObjectsList playableForPlan = gameView != null ? gameView.getCanPlayObjects() : null;
-                if (playableForPlan != null) {
-                    PlayableObjectStats stats = playableForPlan.getObjects().get(targetId);
-                    if (stats != null && !targetId.equals(payingForId) && !processorState.interactionState().failedManaCast(targetId)) {
-                        logger.info("[" + username + "] Mana plan: \"" + messageText + "\" -> tapping " + entry.value());
-                        processorState.interactionState().resetPoolManaTracking();
-                        sendUuidOrDie(gameId, targetId, "manaAuto:plan_tap");
-                        return true;
-                    }
-                }
-                logger.warn("[" + username + "] Mana plan: tap target " + entry.value() + " not available, cancelling spell");
-                return cancelSpellFromBadManaPlan(gameId, payingForId);
+        if (plan == null) {
+            if (processorState.interactionState().paymentProblem() == null) {
+                askForPayment("You have to choose the mana yourself. Still open: " + prompt + ".");
             }
-
-            if ("pool".equals(entry.type())) {
-                ManaType manaType = ManaType.valueOf(entry.value());
-                UUID manaPlayerId = getManaPoolPlayerId(gameId, gameView);
-                if (manaPlayerId != null) {
-                    logger.info("[" + username + "] Mana plan: \"" + messageText + "\" -> using pool " + manaType);
-                    sendManaTypeOrDie(gameId, manaPlayerId, manaType, "manaAuto:plan_pool");
-                    return true;
-                }
-                logger.warn("[" + username + "] Mana plan: pool entry failed (no player ID), cancelling spell");
-                return cancelSpellFromBadManaPlan(gameId, payingForId);
-            }
-
-            logger.warn("[" + username + "] Mana plan: unknown entry type '" + entry.type() + "', cancelling spell");
-            return cancelSpellFromBadManaPlan(gameId, payingForId);
+            return false;
+        }
+        if (plan.isEmpty()) {
+            return askForPayment("Your mana_plan was not enough. Still open: " + prompt + ".");
         }
 
-        if (plan != null) {
-            if (processorState.interactionState().manaPlanAutoTapFallback()) {
-                logger.info("[" + username + "] Mana plan: exhausted, falling through to auto-tap for remaining pips");
-                processorState.interactionState().clearManaPlan();
-            } else {
-                logger.warn("[" + username + "] Mana plan: exhausted with pips remaining, cancelling spell (auto_tap=false)");
-                return cancelSpellFromBadManaPlan(gameId, payingForId);
+        BridgeManaPlanEntry entry = plan.remove(0);
+        if ("tap".equals(entry.type())) {
+            UUID targetId = processorServices.shortIds().tryResolve(entry.value());
+            if (targetId == null) {
+                return askForPayment("Unknown ID '" + entry.value() + "' in your mana_plan. Still open: " + prompt + ".");
             }
+            PlayableObjectsList playableForPlan = gameView != null ? gameView.getCanPlayObjects() : null;
+            PlayableObjectStats stats = playableForPlan != null ? playableForPlan.getObjects().get(targetId) : null;
+            if (stats == null || targetId.equals(payingForId) || stats.getAllManaAbilityNames().isEmpty()) {
+                return askForPayment(entry.value() + " cannot pay this part (wrong color, already tapped, or no mana source). Still open: " + prompt + ".");
+            }
+            logger.info("[" + username + "] Mana plan: \"" + messageText + "\" -> tapping " + entry.value());
+            processorState.interactionState().expectManaAbility(entry.abilityIndex());
+            processorState.interactionState().setPaymentProblem(null);
+            sendUuidOrDie(gameId, targetId, "manaAuto:plan_tap");
+            return true;
         }
 
-        PlayableObjectsList playable = gameView != null ? gameView.getCanPlayObjects() : null;
-        if (playable != null && !playable.isEmpty()) {
-            var battlefieldOrder = new HashMap<UUID, Integer>();
-            if (gameView != null) {
-                int order = 0;
-                for (PlayerView player : gameView.getPlayers()) {
-                    for (UUID permanentId : player.getBattlefield().keySet()) {
-                        battlefieldOrder.put(permanentId, order++);
-                    }
-                }
-            }
-            var sortedPlayable = new ArrayList<>(playable.getObjects().entrySet());
-            sortedPlayable.sort(Comparator.<Map.Entry<UUID, PlayableObjectStats>>comparingInt(entry -> {
-                Integer idx = battlefieldOrder.get(entry.getKey());
-                return idx != null ? idx : Integer.MAX_VALUE;
-            }).thenComparing(entry -> {
-                CardView cardView = processorServices.viewLocator().findCardViewById(entry.getKey(), gameView);
-                return cardView != null ? processorServices.cardFormatter().safeDisplayName(cardView) : "";
-            }).thenComparingInt(entry -> processorServices.viewLocator().getStableShortIdSequence(
-                entry.getKey(),
-                processorServices.viewLocator().findCardViewById(entry.getKey(), gameView),
-                gameView
-            )));
-
-            for (Map.Entry<UUID, PlayableObjectStats> entry : sortedPlayable) {
-                UUID objectId = entry.getKey();
-                if (objectId.equals(payingForId)) {
-                    continue;
-                }
-                if (processorState.interactionState().failedManaCast(objectId)) {
-                    continue;
-                }
-                PlayableObjectStats stats = entry.getValue();
-                boolean hasTapManaAbility = false;
-                for (String name : stats.getAllManaAbilityNames()) {
-                    if (name.contains("{T}")) {
-                        int colonPos = name.indexOf(':');
-                        if (colonPos > 0) {
-                            String costPart = name.substring(0, colonPos);
-                            if (costPart.matches(".*\\{[0-9WUBRGC]\\}.*")) {
-                                continue;
-                            }
-                        }
-                        hasTapManaAbility = true;
-                        break;
-                    }
-                }
-                if (hasTapManaAbility) {
-                    logger.info("[" + username + "] Mana: \"" + messageText + "\" -> tapping " + objectId.toString().substring(0, 8));
-                    processorState.interactionState().resetPoolManaTracking();
-                    sendUuidOrDie(gameId, objectId, "manaAuto:tap");
-                    return true;
-                }
-            }
+        ManaType manaType = ManaType.valueOf(entry.value());
+        UUID manaPlayerId = getManaPoolPlayerId(gameId, gameView);
+        if (manaPlayerId == null || !getPoolManaChoices(gameView, messageText).contains(manaType)) {
+            return askForPayment("There is no " + entry.value() + " in your mana pool that can pay this part. Still open: " + prompt + ".");
         }
-
-        List<ManaType> poolChoices = getPoolManaChoices(gameView, messageText);
-        if (!poolChoices.isEmpty()) {
-            UUID manaPlayerId = getManaPoolPlayerId(gameId, gameView);
-            boolean canAutoSelectPoolType = poolChoices.size() == 1 || hasExplicitManaSymbol(messageText);
-            if (manaPlayerId != null) {
-                int poolManaAttempts = processorState.interactionState().recordPoolManaAttempt(payingForId);
-                if (poolManaAttempts > MAX_POOL_MANA_ATTEMPTS) {
-                    logger.warn("[" + username + "] Mana: \"" + messageText + "\" -> pool payment not progressing after "
-                        + poolManaAttempts + " attempts, cancelling spell");
-                    processorState.interactionState().resetPoolManaTracking();
-                    processorState.interactionState().clearManaPlan();
-                    processorState.interactionState().markFailedManaCast(payingForId);
-                    processorState.gameLogState().addSystemMessage("[System] Spell cancelled — not enough mana to complete payment.");
-                    eventLogger.log("SPELL_CANCELLED", processorState.gameState().currentGameId(), "not enough mana to complete payment");
-                    sendBooleanOrDie(gameId, false, "manaAuto:pool_loop_cancel");
-                    return true;
-                }
-
-                if (!canAutoSelectPoolType) {
-                    logger.info("[" + username + "] Mana: \"" + messageText + "\" -> pool has multiple options, waiting for manual choice");
-                    return false;
-                }
-                ManaType manaType = poolChoices.getFirst();
-                logger.info("[" + username + "] Mana: \"" + messageText + "\" -> using pool " + manaType);
-                sendManaTypeOrDie(gameId, manaPlayerId, manaType, "manaAuto:pool");
-                return true;
-            }
-            logger.warn("[" + username + "] Mana: couldn't resolve player ID for mana pool payment");
-        }
-
-        logger.info("[" + username + "] Mana: \"" + messageText + "\" -> no mana source available, cancelling spell");
-        processorState.interactionState().markFailedManaCast(payingForId);
-        processorState.interactionState().clearManaPlan();
-        processorState.gameLogState().addSystemMessage("[System] Spell cancelled — not enough mana to complete payment.");
-        eventLogger.log("SPELL_CANCELLED", processorState.gameState().currentGameId(), "not enough mana to complete payment");
-        sendBooleanOrDie(gameId, false, "manaAuto:no_source_cancel");
+        logger.info("[" + username + "] Mana plan: \"" + messageText + "\" -> using pool " + manaType);
+        processorState.interactionState().setPaymentProblem(null);
+        sendManaTypeOrDie(gameId, manaPlayerId, manaType, "manaAuto:plan_pool");
         return true;
     }
 }

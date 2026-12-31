@@ -58,9 +58,9 @@ public class ChooseActionTool {
             @Param(description = "Comma-separated permanent IDs to tap for mana (e.g. \"p1,p5:1\"). "
                 + ":N selects ability on multi-ability lands. "
                 + "Pool colors (RED, BLUE, etc.) only SPEND existing pool mana, not produce. "
-                + "Auto-tap fills remaining pips.") String mana_plan,
-            @Param(description = "Auto-tap mana (default true). "
-                + "Set false with mana_plan to require complete plan.") Boolean auto_tap,
+                + "You pay yourself: name enough sources for the whole cost. If something is missing you are asked and can go on; "
+                + "it also works alone (without choice) while a payment is open.") String mana_plan,
+            @Param(description = "Not used: mana is never tapped for you.") Boolean auto_tap,
             @Param(description = "Batch attack: comma-separated IDs (e.g. \"p1,p2\") or \"all\". "
                 + "Auto-confirms.") String attackers,
             @Param(description = "Batch block: comma-separated \"blocker:attacker\" pairs "

@@ -14,6 +14,8 @@ public final class BridgeInteractionState {
     private int poolManaAttempts = 0;
     private List<BridgeManaPlanEntry> manaPlan = null;
     private Integer manaPlanAbilityIndex = null;
+    private boolean awaitingManaAbility = false;      // true only between tapping a planned mana source and the engine asking which of its mana abilities to use
+    private String paymentProblem = null;             // why the player has to choose the payment, shown with the question
     private boolean manaPlanAutoTapFallback = true;
     private int lastTurnNumber = -1;
     private int interactionsThisTurn = 0;
@@ -53,6 +55,7 @@ public final class BridgeInteractionState {
         interactionsThisTurn = 0;
         resetPoolManaTracking();
         clearManaPlan();
+        paymentProblem = null;
     }
 
     public boolean failedManaCast(UUID objectId) {
@@ -83,6 +86,26 @@ public final class BridgeInteractionState {
         manaPlan = null;
         manaPlanAbilityIndex = null;
         manaPlanAutoTapFallback = true;
+        awaitingManaAbility = false;
+    }
+
+    public String paymentProblem() {
+        return paymentProblem;
+    }
+
+    public void setPaymentProblem(String paymentProblem) {
+        this.paymentProblem = paymentProblem;
+    }
+
+    public void expectManaAbility(Integer abilityIndex) {
+        awaitingManaAbility = true;
+        manaPlanAbilityIndex = abilityIndex;
+    }
+
+    public boolean consumeAwaitingManaAbility() {
+        boolean awaiting = awaitingManaAbility;
+        awaitingManaAbility = false;
+        return awaiting;
     }
 
     public Integer manaPlanAbilityIndex() {
@@ -122,6 +145,7 @@ public final class BridgeInteractionState {
         failedManaCasts.clear();
         resetPoolManaTracking();
         clearManaPlan();
+        paymentProblem = null;
         lastTurnNumber = -1;
         interactionsThisTurn = 0;
     }
