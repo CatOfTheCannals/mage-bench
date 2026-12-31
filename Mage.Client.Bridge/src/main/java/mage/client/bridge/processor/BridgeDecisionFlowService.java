@@ -347,6 +347,21 @@ public final class BridgeDecisionFlowService {
             choiceBackings = projectedChoices.backingChoices();
         }
 
+        // a payment sent along with a target, a mode, a number or an X is kept for when the engine asks for mana
+        if (effectiveManaPlan != null && method != ClientCallbackMethod.GAME_SELECT
+                && method != ClientCallbackMethod.GAME_PLAY_MANA && method != ClientCallbackMethod.GAME_PLAY_XMANA) {
+            try {
+                List<BridgeManaPlanEntry> laterPlan = parseManaPlan(effectiveManaPlan);
+                processorState.interactionState().setManaPlan(laterPlan, false);
+                processorState.interactionState().setPaymentProblem(null);
+                result.mana_plan_set = true;
+                result.mana_plan_size = laterPlan.size();
+            } catch (IllegalArgumentException e) {
+                return chooseActionDone(buildChooseActionError(result, "invalid_mana_plan",
+                    "Invalid mana_plan: " + e.getMessage() + ". Nothing was chosen.", true, action, true));
+            }
+        }
+
         processorState.decisionState().clearPendingActionIfCurrent(action);
 
         UUID gameId = action.gameId();
