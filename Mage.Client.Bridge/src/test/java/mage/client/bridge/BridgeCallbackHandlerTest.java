@@ -4660,6 +4660,52 @@ class BridgeCallbackHandlerTest {
             .containsExactly("Blue", "Red");
     }
 
+    @Test
+    void offersSpecialPaymentInsteadOfCancellingTheSpell() throws Exception {
+        UUID gameId = UUID.randomUUID();
+        UUID playerId = UUID.randomUUID();
+        List<Object> sent = Collections.synchronizedList(new ArrayList<>());
+        BridgeMageClient client = new BridgeMageClient("TestPlayer");
+        BridgeCallbackHandler handler = client.getCallbackHandler();
+        client.setSession((Session) Proxy.newProxyInstance(
+            Session.class.getClassLoader(), new Class<?>[]{Session.class},
+            (proxy, method, args) -> {
+                if (!method.getName().startsWith("sendPlayer")) {
+                    return defaultReturnValue(method.getReturnType());
+                }
+                sent.add(args[1]);
+                enqueueCallback(handler, ClientCallbackMethod.GAME_SELECT, gameId, new GameClientMessage(
+                    gameView(161), Collections.<String, Serializable>emptyMap(), "Play spells and abilities"));
+                return true;
+            }
+        ));
+        GameView manaView = gameView(160, List.of(playerView(playerId, "TestPlayer", "p99")), new CardsView());
+        setField(manaView, "myPlayerId", playerId);
+        setField(manaView, "canPlayObjects", new PlayableObjectsList());
+        setField(manaView, "special", true);
+        addActiveGame(handler, gameId, playerId);
+        setField(handler, "currentGameId", gameId);
+        setField(handler, "lastGameView", manaView);
+        setField(handler, "pendingAction", new PendingAction(
+            gameId,
+            ClientCallbackMethod.GAME_PLAY_MANA,
+            new GameClientMessage(manaView, Collections.<String, Serializable>emptyMap(), "Pay {5}"),
+            "Pay {5}",
+            160
+        ));
+
+        ActionResult payment = handler.passPriority(null, null);
+        assertThat(sent).isEmpty();
+        assertThat(payment.choices).extracting(choice -> choice.get("id")).containsExactly("special");
+
+        ChooseActionTool.Result result = handler.chooseAction(
+            null, "special", null, null, null, null, null, null, null, null, null
+        );
+        assertThat(result.success).isTrue();
+        assertThat(result.action_taken).isEqualTo("special_payment");
+        assertThat(sent).containsExactly("special");
+    }
+
     private static GameClientMessage multiAmountMessage(List<MultiAmountMessage> items, int min, int max) {
         return new GameClientMessage(null, Collections.<String, Serializable>emptyMap(), items, min, max);
     }

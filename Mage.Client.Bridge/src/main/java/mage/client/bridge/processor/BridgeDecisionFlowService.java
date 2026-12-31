@@ -304,7 +304,8 @@ public final class BridgeDecisionFlowService {
                 result.warning = "Both id and index provided; used id=" + id + ", ignored index=" + resolvedIndex;
                 resolvedIndex = null;
             }
-            if ("all".equals(id)) {
+            // "all" attacks with everything, "special" pays with delve, convoke or improvise.
+            if ("all".equals(id) || "special".equals(id)) {
                 for (int i = 0; i < choiceBackings.size(); i++) {
                     if ("special".equals(choiceBackings.get(i))) {
                         resolvedIndex = i;
@@ -313,7 +314,7 @@ public final class BridgeDecisionFlowService {
                 }
                 if (resolvedIndex == null) {
                     return chooseActionDone(buildChooseActionError(result, "invalid_choice",
-                        "\"all\" is not available in current choices", true, action, true));
+                        "\"" + id + "\" is not available in current choices", true, action, true));
                 }
             } else {
                 UUID resolvedUuid = processorServices.shortIds().tryResolve(id);
@@ -446,6 +447,10 @@ public final class BridgeDecisionFlowService {
                             if (manaChoice instanceof UUID manaUuid) {
                                 sendUuidOrDie(gameId, manaUuid, "chooseAction:GAME_PLAY_MANA");
                                 result.action_taken = "tapped_mana_" + resolvedIndex;
+                                usedManaIndex = true;
+                            } else if (manaChoice instanceof String special) {
+                                sendStringOrDie(gameId, special, "chooseAction:GAME_PLAY_MANA_special");
+                                result.action_taken = "special_payment";
                                 usedManaIndex = true;
                             } else if (manaChoice instanceof ManaType manaType) {
                                 UUID manaPlayerId = getManaPoolPlayerId(gameId, processorState.gameState().lastGameView());
@@ -1593,6 +1598,11 @@ public final class BridgeDecisionFlowService {
         }
 
         if (plan != null) {
+            if (!processorState.interactionState().manaPlanAutoTapFallback() && gameView != null && gameView.getSpecial()) {
+                logger.info("[" + username + "] Mana plan: exhausted, a special payment is possible, waiting for manual choice");
+                processorState.interactionState().clearManaPlan();
+                return false;
+            }
             if (processorState.interactionState().manaPlanAutoTapFallback()) {
                 logger.info("[" + username + "] Mana plan: exhausted, falling through to auto-tap for remaining pips");
                 processorState.interactionState().clearManaPlan();
@@ -1686,6 +1696,12 @@ public final class BridgeDecisionFlowService {
                 return true;
             }
             logger.warn("[" + username + "] Mana: couldn't resolve player ID for mana pool payment");
+        }
+
+        if (gameView != null && gameView.getSpecial()) {
+            logger.info("[" + username + "] Mana: \"" + messageText + "\" -> a special payment is possible, waiting for manual choice");
+            processorState.interactionState().clearManaPlan();
+            return false;
         }
 
         logger.info("[" + username + "] Mana: \"" + messageText + "\" -> no mana source available, cancelling spell");

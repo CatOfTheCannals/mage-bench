@@ -613,9 +613,23 @@ public final class BridgePublishedQueryBuilder {
             }
         }
 
+        boolean specialPayment = gameView != null && gameView.getSpecial();
+        if (specialPayment) {
+            var choiceEntry = new HashMap<String, Object>();
+            choiceEntry.put("index", manaChoiceList.size());
+            choiceEntry.put("id", "special");
+            choiceEntry.put("choice_type", "special_payment");
+            // XMage allows no more mana abilities for a spell once delve has paid for it.
+            choiceEntry.put("name", "Pay with delve, convoke, improvise or a similar ability (tap mana sources first)");
+            manaChoiceList.add(choiceEntry);
+            manaIndexToChoice.add("special");
+        }
+
         if (!manaChoiceList.isEmpty()) {
             result.response_type = "select";
-            result.respond_with = "choice=pN to tap, or choice=no to cancel";
+            result.respond_with = specialPayment
+                ? "choice=pN to tap, choice=special, or choice=no to cancel"
+                : "choice=pN to tap, or choice=no to cancel";
             result.choices = manaChoiceList;
             return manaIndexToChoice;
         }
