@@ -66,4 +66,20 @@ public class MaximumCarnageTest extends CardTestCommander4Players {
                     e.getMessage().contains("[targetPlayer=PlayerA], but not used"));
         }
     }
+
+    @Test
+    public void testMaximumCarnageOwnCreature() {
+        setStrictChooseMode(true);
+
+        addCard(Zone.BATTLEFIELD, playerA, maximumCarnage);
+        addCard(Zone.BATTLEFIELD, playerA, bearCub);
+
+        addTarget(playerA, playerB); // must attack, also a creature of the saga's controller
+
+        setStopAt(1, PhaseStep.END_TURN);
+        execute();
+
+        assertTapped(bearCub, true);
+        assertLife(playerB, 20 - 2);
+    }
 }
