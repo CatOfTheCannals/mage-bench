@@ -10,7 +10,7 @@ import mage.abilities.effects.mana.AddManaToManaPoolSourceControllerEffect;
 import mage.cards.CardImpl;
 import mage.cards.CardSetInfo;
 import mage.constants.*;
-import mage.filter.common.FilterOpponentsCreaturePermanent;
+import mage.filter.StaticFilters;
 import mage.game.Game;
 import mage.game.permanent.Permanent;
 
@@ -31,7 +31,7 @@ public final class MaximumCarnage extends CardImpl {
 
         // I -- Until your next turn, each creature attacks each combat if able and attacks a player other than you if able.
         sagaAbility.addChapterEffect(this, SagaChapter.CHAPTER_I, new AttacksIfAbleAllEffect(
-                new FilterOpponentsCreaturePermanent("each creature an opponent controls"), Duration.UntilYourNextTurn
+                StaticFilters.FILTER_PERMANENT_CREATURE, Duration.UntilYourNextTurn
         ), new MaximumCarnageEffect());
 
         // II -- Add {R}{R}{R}.
