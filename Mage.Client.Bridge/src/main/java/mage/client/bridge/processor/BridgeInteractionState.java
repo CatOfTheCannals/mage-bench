@@ -19,7 +19,7 @@ public final class BridgeInteractionState {
     private boolean manaPlanAutoTapFallback = true;
     private int lastTurnNumber = -1;
     private int interactionsThisTurn = 0;
-    private int maxInteractionsPerTurn = 25;
+    private int maxInteractionsPerTurn = 200;
 
     public void setMaxInteractionsPerTurn(int maxInteractionsPerTurn) {
         this.maxInteractionsPerTurn = maxInteractionsPerTurn;

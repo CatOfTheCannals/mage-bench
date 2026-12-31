@@ -78,13 +78,6 @@ public final class BridgePassPriorityFlow {
                 return;
             }
 
-            if (context.interactionsThisTurn() > context.maxInteractionsPerTurn()) {
-                logLoopDetected(method);
-                context.executeDefaultAction();
-                actionsPassed++;
-                continue;
-            }
-
             if (method != ClientCallbackMethod.GAME_SELECT) {
                 finish(context.pendingActionResult(action, "non_priority_action", boardCursorParam), action, extractGameView(action), true);
                 return;
@@ -360,13 +353,6 @@ public final class BridgePassPriorityFlow {
             "[" + context.username() + "] passPriority: until=" + until
                 + " blocked by pending " + currentAction.method()
                 + " — returning choices instead of auto-passing"
-        );
-    }
-
-    private void logLoopDetected(ClientCallbackMethod method) {
-        org.apache.log4j.Logger.getLogger(BridgePassPriorityFlow.class).warn(
-            "[" + context.username() + "] Loop detected (" + context.interactionsThisTurn()
-                + " interactions on turn " + context.lastTurnNumber() + "), auto-passing " + method.name()
         );
     }
 

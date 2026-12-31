@@ -275,23 +275,10 @@ public final class BridgeDecisionFlowService {
         String text = input.text();
         Boolean autoTap = input.autoTap();
 
+        // Many moves in one turn: say so, and answer nothing for the player.
         if (processorState.interactionState().interactionsThisTurn() > processorState.interactionState().maxInteractionsPerTurn()) {
-            logger.warn("[" + username + "] Loop detected (" + processorState.interactionState().interactionsThisTurn()
-                + " interactions this turn), auto-handling " + action.method().name());
-            try {
-                executeDefaultAction();
-            } catch (BridgeResponseDeliveryException e) {
-                result.success = false;
-                result.error = e.getMessage();
-                result.error_code = "response_delivery_failed";
-                result.retryable = false;
-                attachUnseenChat(result);
-                return chooseActionDone(result);
-            }
-            result.success = true;
-            result.action_taken = "auto_passed_loop_detected";
-            result.warning = "Too many interactions this turn (" + processorState.interactionState().interactionsThisTurn() + "). Auto-passing until next turn.";
-            return chooseActionDone(result);
+            result.warning = "You have made " + processorState.interactionState().interactionsThisTurn()
+                + " moves in this one turn. Nothing is decided for you, but if you are repeating yourself, finish the turn.";
         }
 
         ClientCallbackMethod method = action.method();
