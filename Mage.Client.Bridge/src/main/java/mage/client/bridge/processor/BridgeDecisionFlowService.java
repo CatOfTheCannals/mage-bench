@@ -1512,7 +1512,7 @@ public final class BridgeDecisionFlowService {
         }
         var orderedChoices = new ArrayList<ManaType>();
         boolean hasExplicitSymbols = addExplicitPoolChoices(orderedChoices, manaPool, promptText);
-        if (hasExplicitSymbols) {
+        if (hasExplicitSymbols && !promptText.matches("(?s).*\\{[0-9X]+\\}.*")) {      // generic mana is still owed: any color will do
             return orderedChoices;
         }
         addPreferredPoolManaChoice(orderedChoices, manaPool, ManaType.WHITE);
