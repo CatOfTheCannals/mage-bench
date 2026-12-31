@@ -359,6 +359,10 @@ public final class BridgeCallbackProcessorService
         if (data instanceof ChatMessage chatMessage) {
             if (chatMessage.getMessageType() == ChatMessage.MessageType.GAME) {
                 String message = chatMessage.getMessage();
+                if (message != null && message.contains("Auto-restored")) {
+                    processorState.gameLogState().addSystemMessage("[System] The game engine had an error and REWOUND the game to an earlier moment: "
+                        + "the last moves did not happen, although the log still lists them. Look at the board before you go on. Repeating the same play may fail again; another one may work.");
+                }
                 if (!processorState.gameState().playerDead()
                         && message != null
                         && message.contains("has lost the game")
