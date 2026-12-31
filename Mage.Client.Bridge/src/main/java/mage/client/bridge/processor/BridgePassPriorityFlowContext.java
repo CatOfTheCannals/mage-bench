@@ -72,6 +72,10 @@ public interface BridgePassPriorityFlowContext {
 
     boolean failedManaCast(UUID objectId);
 
+    default String newsForPlayer(GameView gameView) {
+        return null;
+    }
+
     void finalizePassPriorityResult(
         BridgePassPriorityFlow flow,
         String until,

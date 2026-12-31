@@ -101,6 +101,13 @@ public final class BridgePassPriorityFlow {
                 return;
             }
 
+            if (yieldUntilMyTurn || yieldUntilEndOfTurn || yieldBeforeMyTurn || targetStep != null) {
+                String news = context.newsForPlayer(actionView);
+                if (news != null && hasPlayableCards(actionView)) {
+                    finish(context.pendingActionResult(action, news, boardCursorParam, built -> built.has_playable_cards = true), action, actionView, true);
+                    return;
+                }
+            }
 
             if (ownStackAtStart && actionView != null && (actionView.getStack() == null || actionView.getStack().isEmpty())) {
                 ownStackAtStart = false;      // the player's own turn is not skipped just because a trigger was waiting
@@ -326,6 +333,7 @@ public final class BridgePassPriorityFlow {
                 finish(context.pendingActionResult(currentAction, "combat", boardCursorParam), currentAction, extractGameView(currentAction), true);
                 return false;
             }
+            context.newsForPlayer(extractGameView(currentAction));      // what is on the table now has been shown already
             GameView shown = extractGameView(currentAction);
             ownStackAtStart = !yieldUntilStackResolved && shown != null && context.username().equals(shown.getActivePlayerName())
                 && shown.getStack() != null && !shown.getStack().isEmpty();

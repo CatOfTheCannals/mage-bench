@@ -163,6 +163,11 @@ public final class BridgePassPriorityFlowContextImpl implements BridgePassPriori
     }
 
     @Override
+    public String newsForPlayer(GameView gameView) {
+        return decisionFlowService.newsForPlayer(gameView);
+    }
+
+    @Override
     public boolean failedManaCast(UUID objectId) {
         return decisionFlowService.failedManaCast(objectId);
     }

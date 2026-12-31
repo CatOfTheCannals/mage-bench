@@ -16,6 +16,8 @@ public final class BridgeInteractionState {
     private Integer manaPlanAbilityIndex = null;
     private boolean awaitingManaAbility = false;      // true only between tapping a planned mana source and the engine asking which of its mana abilities to use
     private String paymentProblem = null;             // why the player has to choose the payment, shown with the question
+    private final Set<UUID> seenStackObjects = new HashSet<>();   // stack objects this player has already been shown
+    private String seenAttack = null;                 // the attack on this player that has already been shown
     private boolean manaPlanAutoTapFallback = true;
     private int lastTurnNumber = -1;
     private int interactionsThisTurn = 0;
@@ -56,6 +58,7 @@ public final class BridgeInteractionState {
         resetPoolManaTracking();
         clearManaPlan();
         paymentProblem = null;
+        seenStackObjects.clear();
     }
 
     public boolean failedManaCast(UUID objectId) {
@@ -108,6 +111,20 @@ public final class BridgeInteractionState {
         return awaiting;
     }
 
+    /** Remembers a stack object; true the first time. */
+    public boolean firstSight(UUID stackObjectId) {
+        return stackObjectId != null && seenStackObjects.add(stackObjectId);
+    }
+
+    /** Remembers an attack on this player; true the first time. */
+    public boolean firstSightOfAttack(String attack) {
+        if (attack.equals(seenAttack)) {
+            return false;
+        }
+        seenAttack = attack;
+        return true;
+    }
+
     public Integer manaPlanAbilityIndex() {
         return manaPlanAbilityIndex;
     }
@@ -146,6 +163,8 @@ public final class BridgeInteractionState {
         resetPoolManaTracking();
         clearManaPlan();
         paymentProblem = null;
+        seenStackObjects.clear();
+        seenAttack = null;
         lastTurnNumber = -1;
         interactionsThisTurn = 0;
     }

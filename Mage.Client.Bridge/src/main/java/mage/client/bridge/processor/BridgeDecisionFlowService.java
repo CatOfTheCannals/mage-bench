@@ -744,6 +744,46 @@ public final class BridgeDecisionFlowService {
         return lower.contains("select attackers") || lower.contains("select blockers");
     }
 
+    /** True if something on the stack or an attack is news that this player may want to answer before skipping on. */
+    public String newsForPlayer(GameView gameView) {
+        if (gameView == null || gameView.getMyPlayer() == null) {
+            return null;
+        }
+        PlayerView me = gameView.getMyPlayer();
+        String news = null;
+        if (gameView.getStack() != null) {
+            for (CardView item : gameView.getStack().values()) {
+                if (!processorState.interactionState().firstSight(item.getId())) {
+                    continue;
+                }
+                if (item.getControllerId() == null || item.getControllerId().equals(me.getPlayerId())) {
+                    continue;
+                }
+                boolean atMe = false;
+                if (item.getTargets() != null) {
+                    for (UUID target : item.getTargets()) {
+                        atMe = atMe || target.equals(me.getPlayerId()) || me.getBattlefield().containsKey(target);
+                    }
+                }
+                if (atMe) {
+                    news = "targets_you";
+                } else if (news == null && !(item instanceof mage.view.StackAbilityView)) {
+                    news = "opponent_cast_a_spell";
+                }
+            }
+        }
+        if (gameView.getStep() == mage.constants.PhaseStep.DECLARE_ATTACKERS && gameView.getCombat() != null) {
+            for (mage.view.CombatGroupView group : gameView.getCombat()) {
+                UUID defender = group.getDefenderId();
+                if (defender != null && (defender.equals(me.getPlayerId()) || me.getBattlefield().containsKey(defender))
+                        && processorState.interactionState().firstSightOfAttack(gameView.getTurn() + ":" + group.getAttackers().keySet())) {
+                    news = "you_are_attacked";
+                }
+            }
+        }
+        return news;
+    }
+
     public UUID resolveShortId(String shortId) {
         return processorServices.shortIds().resolve(shortId);
     }
