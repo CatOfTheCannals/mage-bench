@@ -576,8 +576,7 @@ public class Combat implements Serializable, Copyable<Combat> {
                             // creature is not forced to attack players that are no longer in the game
                             if (game.getPermanentOrLKIBattlefield(defenderId) == null && game.getPlayer(defenderId).hasLost()) {
                                 // TODO: must attack bugged (not goad)? Must use not LKI here or must check controller's lost too?
-                                // TODO: multiple must attack bugged (not goad)? It skip ALL other effects on outdated one of the effects (must continue instead?)
-                                return;
+                                continue;
                             } else if (defenders.contains(defenderId)) {
                                 defendersForcedToAttack.add(defenderId);
                             }
