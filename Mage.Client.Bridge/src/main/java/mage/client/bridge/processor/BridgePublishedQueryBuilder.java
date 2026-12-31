@@ -389,7 +389,8 @@ public final class BridgePublishedQueryBuilder {
                 if (cardView != null) {
                     choiceEntry.put("name", processorServices.cardFormatter().safeDisplayName(cardView));
                     if (isOnBattlefield) {
-                        choiceEntry.put("action", "activate");
+                        String first = abilityNames.isEmpty() ? "" : BridgePromptFormatting.stripHtml(abilityNames.get(0));      // commander, graveyard, exile, library: a cast is a cast
+                        choiceEntry.put("action", first.startsWith("Cast ") ? "cast" : first.startsWith("Play ") ? "land" : "activate");
                         var manaNameSet = new HashSet<>(stats.getAllManaAbilityNames());
                         var nonManaAbilities = new ArrayList<String>();
                         for (String name : abilityNames) {
@@ -412,7 +413,7 @@ public final class BridgePublishedQueryBuilder {
                         }
                     }
                 } else {
-                    choiceEntry.put("name", "Unknown (" + objectId.toString().substring(0, 8) + ")");
+                    choiceEntry.put("name", nameFromAbilities(stats, objectId));      // e.g. the top card of the library, when it may be played
                 }
 
                 choiceList.add(choiceEntry);
@@ -554,6 +555,18 @@ public final class BridgePublishedQueryBuilder {
         return List.of();
     }
 
+    private static String nameFromAbilities(PlayableObjectStats stats, UUID objectId) {
+        for (String ability : stats.getPlayableAbilityNames()) {
+            String text = BridgePromptFormatting.stripHtml(ability);
+            if (text != null && (text.startsWith("Cast ") || text.startsWith("Play "))) {
+                return text.substring(5);
+            }
+        }
+        return stats.getPlayableAbilityNames().isEmpty()
+            ? "Unknown (" + objectId.toString().substring(0, 8) + ")"
+            : BridgePromptFormatting.stripHtml(stats.getPlayableAbilityNames().get(0));
+    }
+
     private List<Object> buildManaChoices(ActionResult result, Object data, GameView gameView) {
         GameClientMessage manaMsg = (GameClientMessage) data;
         PlayableObjectsList manaPlayable = gameView != null ? gameView.getCanPlayObjects() : null;
@@ -587,7 +600,7 @@ public final class BridgePublishedQueryBuilder {
                 CardView cardView = processorServices.viewLocator().findCardViewById(manaObjectId, gameView);
                 String cardName = cardView != null
                     ? cardView.getDisplayName()
-                    : "Unknown (" + manaObjectId.toString().substring(0, 8) + ")";
+                    : nameFromAbilities(stats, manaObjectId);
 
                 for (String manaAbilityText : manaAbilities) {
                     var choiceEntry = new HashMap<String, Object>();

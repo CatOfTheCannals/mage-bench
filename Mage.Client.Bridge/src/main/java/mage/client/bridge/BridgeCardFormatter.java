@@ -121,6 +121,13 @@ public final class BridgeCardFormatter {
         }
         if (cv != null) {
             entry.put("name", safeDisplayName(cv));
+            if (cv instanceof mage.view.AbilityView ability) {      // "Ability", "Ability" is no choice: say whose and what
+                CardView from = ability.getSourceCard();
+                entry.put("name", from != null ? safeDisplayName(from) : "Ability");
+                if (cv.getRules() != null) {
+                    entry.put("ability", BridgePromptFormatting.stripHtml(String.join(" ", cv.getRules())));
+                }
+            }
             if (cv instanceof PermanentView pv) {
                 entry.put("target_type", "permanent");
                 if (pv.isCreature() && cv.getPower() != null) {

@@ -125,6 +125,15 @@ public final class BridgeGameStateBuilder {
                         permInfo.put("face_down", true);
                     }
 
+                    if (perm.isAttachedToPermanent()) {      // an Aura is listed beside the creature it is on: say on which one, and whose Aura it is
+                        PermanentView host = viewLocator.findPermanentViewById(perm.getAttachedTo(), gameView);
+                        if (host != null) {
+                            permInfo.put("attached_to", cardFormatter.safeDisplayName(host) + " (" + viewLocator.getStableShortId(host.getId(), host, gameView) + ")");
+                        }
+                    }
+                    if (perm.getNameController() != null && !perm.getNameController().isEmpty() && !perm.getNameController().equals(player.getName())) {
+                        permInfo.put("controller", perm.getNameController());
+                    }
                     battlefield.add(permInfo);
                 }
             }
