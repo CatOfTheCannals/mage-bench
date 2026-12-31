@@ -69,7 +69,7 @@ class PariahEffect extends ReplacementEffectImpl { // TODO: extend redirection e
         if (equipment != null) {
             Permanent permanent = game.getPermanent(equipment.getAttachedTo());
             if (permanent != null) {
-                permanent.damage(damageEvent.getAmount(), event.getSourceId(), source, game, damageEvent.isCombatDamage(), damageEvent.isPreventable());
+                permanent.damage(damageEvent.getAmount(), event.getSourceId(), source, game, damageEvent.isCombatDamage(), damageEvent.isPreventable(), event.getAppliedEffects());
                 return true;
             }
         }
