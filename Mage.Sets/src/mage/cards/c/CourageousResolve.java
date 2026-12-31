@@ -2,6 +2,7 @@ package mage.cards.c;
 
 import mage.MageObject;
 import mage.abilities.Ability;
+import mage.abilities.condition.LockedInCondition;
 import mage.abilities.condition.common.FatefulHourCondition;
 import mage.abilities.decorator.ConditionalContinuousEffect;
 import mage.abilities.decorator.ConditionalContinuousRuleModifyingEffect;
@@ -45,8 +46,8 @@ public final class CourageousResolve extends CardImpl {
 
         // Fateful hour — If you have 5 or less life, you can't lose life this turn, you can't lose the game this turn,
         // and your opponents can't win the game this turn.
-        this.getSpellAbility().addEffect(new ConditionalContinuousEffect(new CourageousResolveCantLoseLifeEffect(), FatefulHourCondition.instance, "<br><i>Fateful hour</i> &mdash; If you have 5 or less life, you can't lose life this turn"));
-        this.getSpellAbility().addEffect(new ConditionalContinuousRuleModifyingEffect(new CourageousResolveWinLoseEffect(), FatefulHourCondition.instance));
+        this.getSpellAbility().addEffect(new ConditionalContinuousEffect(new CourageousResolveCantLoseLifeEffect(), new LockedInCondition(FatefulHourCondition.instance), "<br><i>Fateful hour</i> &mdash; If you have 5 or less life, you can't lose life this turn"));
+        this.getSpellAbility().addEffect(new ConditionalContinuousRuleModifyingEffect(new CourageousResolveWinLoseEffect(), new LockedInCondition(FatefulHourCondition.instance)));
 
 
     }
