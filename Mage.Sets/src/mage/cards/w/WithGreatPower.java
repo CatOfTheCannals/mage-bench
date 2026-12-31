@@ -88,7 +88,7 @@ class WithGreatPowerEffect extends ReplacementEffectImpl {
         DamagePlayerEvent damageEvent = (DamagePlayerEvent) event;
         if (permanent != null) {
             permanent.damage(event.getAmount(), event.getSourceId(),
-                    source, game, damageEvent.isCombatDamage(), damageEvent.isPreventable());
+                    source, game, damageEvent.isCombatDamage(), damageEvent.isPreventable(), event.getAppliedEffects());
         }
         return true;
     }
