@@ -385,7 +385,8 @@ public final class BridgePublishedQueryBuilder {
                 if (cardView != null) {
                     choiceEntry.put("name", processorServices.cardFormatter().safeDisplayName(cardView));
                     if (isOnBattlefield) {
-                        choiceEntry.put("action", "activate");
+                        // Also reached for the command zone, graveyard and exile, where a card can be cast or played.
+                        choiceEntry.put("action", actionFor(abilityNames));
                         var manaNameSet = new HashSet<>(stats.getAllManaAbilityNames());
                         var nonManaAbilities = new ArrayList<String>();
                         for (String name : abilityNames) {
@@ -408,7 +409,9 @@ public final class BridgePublishedQueryBuilder {
                         }
                     }
                 } else {
-                    choiceEntry.put("name", "Unknown (" + objectId.toString().substring(0, 8) + ")");
+                    // For example the top card of the library while it may be played.
+                    choiceEntry.put("name", nameFromAbilities(abilityNames, objectId));
+                    choiceEntry.put("action", actionFor(abilityNames));
                 }
 
                 choiceList.add(choiceEntry);
@@ -546,6 +549,23 @@ public final class BridgePublishedQueryBuilder {
         result.response_type = "boolean";
         result.respond_with = "choice=yes (confirm) or choice=no (pass)";
         return List.of();
+    }
+
+    private static String actionFor(List<String> abilityNames) {
+        if (abilityNames.stream().anyMatch(name -> name.startsWith("Cast "))) {
+            return "cast";
+        }
+        return abilityNames.stream().anyMatch(name -> name.startsWith("Play ")) ? "land" : "activate";
+    }
+
+    /** XMage describes these abilities as "Cast NAME" and "Play NAME". */
+    private static String nameFromAbilities(List<String> abilityNames, UUID objectId) {
+        for (String name : abilityNames) {
+            if (name.startsWith("Cast ") || name.startsWith("Play ")) {
+                return name.substring("Cast ".length());
+            }
+        }
+        return "Unknown (" + objectId.toString().substring(0, 8) + ")";
     }
 
     private List<Object> buildManaChoices(ActionResult result, Object data, GameView gameView) {

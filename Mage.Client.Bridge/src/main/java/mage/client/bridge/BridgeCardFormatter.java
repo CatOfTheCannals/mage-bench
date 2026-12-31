@@ -1,5 +1,6 @@
 package mage.client.bridge;
 
+import mage.view.AbilityView;
 import mage.view.CardView;
 import mage.view.CardsView;
 import mage.view.GameView;
@@ -105,6 +106,12 @@ public final class BridgeCardFormatter {
         return "Unknown (" + targetId.toString().substring(0, 8) + ")";
     }
 
+    /** XMage names every AbilityView "Ability". Same format as an ability on the stack: source, then rule. */
+    private String abilityLabel(AbilityView ability) {
+        return safeDisplayName(ability.getSourceCard()) + " - "
+            + BridgePromptFormatting.stripHtml(String.join(" ", ability.getRules()));
+    }
+
     public CardView buildTargetInfo(
             Map<String, Object> entry,
             UUID targetId,
@@ -120,7 +127,7 @@ public final class BridgeCardFormatter {
             cv = viewLocator.findCardViewById(targetId, gameView);
         }
         if (cv != null) {
-            entry.put("name", safeDisplayName(cv));
+            entry.put("name", cv instanceof AbilityView ability ? abilityLabel(ability) : safeDisplayName(cv));
             if (cv instanceof PermanentView pv) {
                 entry.put("target_type", "permanent");
                 if (pv.isCreature() && cv.getPower() != null) {

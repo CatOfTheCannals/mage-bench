@@ -44,6 +44,7 @@ import mage.util.MultiAmountMessage;
 import mage.util.ShortIdRegistry;
 import mage.util.SubTypes;
 import mage.view.AbilityPickerView;
+import mage.view.AbilityView;
 import mage.view.CardView;
 import mage.view.CardsView;
 import mage.view.ChatMessage;
@@ -4658,6 +4659,66 @@ class BridgeCallbackHandlerTest {
         assertThat(result.choices)
             .extracting(choice -> choice.get("name"))
             .containsExactly("Blue", "Red");
+    }
+
+    @Test
+    void triggeredAbilitiesNameTheirSourceAndRule() throws Exception {
+        UUID abilityId = UUID.randomUUID();
+        AbilityView ability = (AbilityView) UNSAFE.allocateInstance(AbilityView.class);
+        setField(ability, "id", abilityId);
+        setField(ability, "name", "Ability");
+        setField(ability, "displayName", "Ability");
+        setField(ability, "sourceCard", cardView(UUID.randomUUID(), "p4", "Soul Warden"));
+        setField(ability, "rules", List.of("Whenever another creature enters, <i>you gain 1 life</i>."));
+        CardsView abilities = new CardsView();
+        abilities.put(abilityId, ability);
+
+        var entry = new LinkedHashMap<String, Object>();
+        cardFormatter().buildTargetInfo(entry, abilityId, abilities, null, null);
+
+        assertThat(entry.get("name"))
+            .isEqualTo("Soul Warden - Whenever another creature enters, you gain 1 life.");
+    }
+
+    @Test
+    void playableCardsOutsideTheHandHaveANameAndTheRightAction() throws Exception {
+        UUID gameId = UUID.randomUUID();
+        UUID playerId = UUID.randomUUID();
+        UUID graveyardCard = UUID.randomUUID();
+        UUID libraryCard = UUID.randomUUID();
+        PlayerView player = playerView(playerId, "TestPlayer", "p99");
+        CardsView graveyard = new CardsView();
+        graveyard.put(graveyardCard, cardView(graveyardCard, "p3", "Faithless Looting"));
+        setField(player, "graveyard", graveyard);
+        GameView view = gameView(150, List.of(player), new CardsView());
+        setField(view, "myPlayerId", playerId);
+        setField(view, "canPlayObjects", playableObjects(Map.of(
+            graveyardCard, playStats("Cast Faithless Looting"),
+            libraryCard, playStats("Play Forest")
+        )));
+
+        BridgeCallbackHandler handler = new BridgeMageClient("TestPlayer").getCallbackHandler();
+        BridgeProcessor processor = (BridgeProcessor) getDirectField(handler, "processor");
+        BridgeDecisionState decisionState = (BridgeDecisionState) getProcessorStateField(handler, "decisionState");
+        BridgeGameState gameState = (BridgeGameState) getProcessorStateField(handler, "gameState");
+        BridgePublishedQueryState publishedQueryState =
+            (BridgePublishedQueryState) getDirectField(handler, "publishedQueryState");
+        processor.submit(BridgeCommand.of(() -> {
+            gameState.activateGame(gameId, playerId);
+            publishedQueryState.projectGameState(view, 1, "test_init");
+            decisionState.replacePendingAction(new PendingAction(
+                gameId,
+                ClientCallbackMethod.GAME_SELECT,
+                new GameClientMessage(view, Collections.<String, Serializable>emptyMap(), "Play spells and abilities"),
+                "Play spells and abilities",
+                150
+            ));
+            return null;
+        }));
+
+        assertThat(handler.getActionChoices(null).choices)
+            .extracting(choice -> choice.get("name") + ":" + choice.get("action"))
+            .containsExactlyInAnyOrder("Faithless Looting:cast", "Forest:land");
     }
 
     private static GameClientMessage multiAmountMessage(List<MultiAmountMessage> items, int min, int max) {
