@@ -345,6 +345,17 @@ public final class BridgeDecisionFlowService {
             choiceBackings = projectedChoices.backingChoices();
         }
 
+        // Targets, modes and X are asked before the payment. Keep a plan that comes with their answer.
+        List<BridgeManaPlanEntry> planForLaterPayment = null;
+        if (effectiveManaPlan != null && method != ClientCallbackMethod.GAME_SELECT
+                && method != ClientCallbackMethod.GAME_PLAY_MANA && method != ClientCallbackMethod.GAME_PLAY_XMANA) {
+            try {
+                planForLaterPayment = readManaPlan(effectiveManaPlan);
+            } catch (IllegalArgumentException e) {
+                return chooseActionDone(buildChooseActionError(result, "invalid_mana_plan", e.getMessage(), true, action));
+            }
+        }
+
         processorState.decisionState().clearPendingActionIfCurrent(action);
 
         UUID gameId = action.gameId();
@@ -382,24 +393,14 @@ public final class BridgeDecisionFlowService {
                             Object chosen = choiceBackings.get(resolvedIndex);
                             if (chosen instanceof UUID chosenUuid) {
                                 if (effectiveManaPlan != null) {
-                                    List<BridgeManaPlanEntry> parsedPlan;
+                                    List<BridgeManaPlanEntry> plan;
                                     try {
-                                        parsedPlan = parseManaPlan(effectiveManaPlan);
+                                        plan = readManaPlan(effectiveManaPlan);
                                     } catch (IllegalArgumentException e) {
                                         return chooseActionDone(buildChooseActionError(result, "invalid_mana_plan",
-                                            "Invalid mana_plan: " + e.getMessage()
-                                                + ". Expected: [\"p1\",\"p2:0\",\"RED\"]", true, action));
+                                            e.getMessage(), true, action));
                                     }
-                                    for (BridgeManaPlanEntry entry : parsedPlan) {
-                                        if ("tap".equals(entry.type()) && processorServices.shortIds().tryResolve(entry.value()) == null) {
-                                            return chooseActionDone(buildChooseActionError(result, "invalid_mana_plan",
-                                                "Mana plan references unknown permanent '" + entry.value()
-                                                    + "'. Check the board state for correct permanent IDs.", true, action));
-                                        }
-                                    }
-                                    processorState.interactionState().setManaPlan(parsedPlan, !(autoTap != null && !autoTap));
-                                    result.mana_plan_set = true;
-                                    result.mana_plan_size = parsedPlan.size();
+                                    storeManaPlan(plan, autoTap, result);
                                 } else if (autoTap != null && autoTap) {
                                     processorState.interactionState().clearManaPlan();
                                 }
@@ -675,6 +676,9 @@ public final class BridgeDecisionFlowService {
             }
         }
 
+        if (planForLaterPayment != null) {
+            storeManaPlan(planForLaterPayment, autoTap, result);
+        }
         return chooseActionAwaitNextDecision(result);
     }
 
@@ -1501,6 +1505,30 @@ public final class BridgeDecisionFlowService {
         addPreferredPoolManaChoice(orderedChoices, manaPool, ManaType.GREEN);
         addPreferredPoolManaChoice(orderedChoices, manaPool, ManaType.COLORLESS);
         return orderedChoices;
+    }
+
+    /** Parses a plan and checks its permanents. The exception message is meant for the player. */
+    private List<BridgeManaPlanEntry> readManaPlan(String[] entries) {
+        List<BridgeManaPlanEntry> plan;
+        try {
+            plan = parseManaPlan(entries);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(
+                "Invalid mana_plan: " + e.getMessage() + ". Expected: [\"p1\",\"p2:0\",\"RED\"]", e);
+        }
+        for (BridgeManaPlanEntry entry : plan) {
+            if ("tap".equals(entry.type()) && processorServices.shortIds().tryResolve(entry.value()) == null) {
+                throw new IllegalArgumentException("Mana plan references unknown permanent '" + entry.value()
+                    + "'. Check the board state for correct permanent IDs.");
+            }
+        }
+        return plan;
+    }
+
+    private void storeManaPlan(List<BridgeManaPlanEntry> plan, Boolean autoTap, ChooseActionTool.Result result) {
+        processorState.interactionState().setManaPlan(plan, !Boolean.FALSE.equals(autoTap));
+        result.mana_plan_set = true;
+        result.mana_plan_size = plan.size();
     }
 
     private List<BridgeManaPlanEntry> parseManaPlan(String[] arr) {

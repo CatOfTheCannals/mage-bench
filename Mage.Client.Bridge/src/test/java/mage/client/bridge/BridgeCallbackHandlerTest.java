@@ -4767,6 +4767,73 @@ class BridgeCallbackHandlerTest {
         assertThat(sent).containsExactly(landId, green);
     }
 
+    @Test
+    void manaPlanSentWithATargetPaysForTheSpell() throws Exception {
+        UUID gameId = UUID.randomUUID();
+        UUID playerId = UUID.randomUUID();
+        UUID targetId = UUID.randomUUID();
+        UUID otherTargetId = UUID.randomUUID();
+        UUID firstForest = UUID.randomUUID();
+        UUID plannedForest = UUID.randomUUID();
+        List<Object> sent = Collections.synchronizedList(new ArrayList<>());
+
+        PlayerView player = playerView(playerId, "TestPlayer", "p99");
+        @SuppressWarnings("unchecked")
+        Map<UUID, Object> battlefield = (Map<UUID, Object>) getField(player, "battlefield");
+        battlefield.put(firstForest, permanentView(firstForest, "p1", "Forest", false));
+        battlefield.put(plannedForest, permanentView(plannedForest, "p2", "Forest", false));
+        GameView manaView = gameView(71, List.of(player), new CardsView());
+        setField(manaView, "myPlayerId", playerId);
+        setField(manaView, "canPlayObjects", playableObjects(Map.of(
+            firstForest, manaStats("{T}: Add {G}."),
+            plannedForest, manaStats("{T}: Add {G}.")
+        )));
+        GameView targetView = gameView(70, List.of(player), new CardsView());
+        setField(targetView, "myPlayerId", playerId);
+
+        BridgeMageClient client = new BridgeMageClient("TestPlayer");
+        BridgeCallbackHandler handler = client.getCallbackHandler();
+        client.setSession((Session) Proxy.newProxyInstance(
+            Session.class.getClassLoader(), new Class<?>[]{Session.class},
+            (proxy, method, args) -> {
+                if (!"sendPlayerUUID".equals(method.getName())) {
+                    return defaultReturnValue(method.getReturnType());
+                }
+                sent.add(args[1]);
+                if (sent.size() == 1) {
+                    enqueueCallback(handler, ClientCallbackMethod.GAME_PLAY_MANA, gameId, new GameClientMessage(
+                        manaView, Collections.<String, Serializable>emptyMap(), "Pay {G}"));
+                } else {
+                    enqueueCallback(handler, ClientCallbackMethod.GAME_SELECT, gameId, new GameClientMessage(
+                        gameView(72), Collections.<String, Serializable>emptyMap(), "Play spells and abilities"));
+                }
+                return true;
+            }
+        ));
+        registerShortId(handler, targetId, "p3");
+        registerShortId(handler, plannedForest, "p2");
+        addActiveGame(handler, gameId, playerId);
+        setField(handler, "currentGameId", gameId);
+        setField(handler, "lastGameView", targetView);
+        interactionState(handler).advanceTurn(targetView);
+        setField(handler, "pendingAction", new PendingAction(
+            gameId,
+            ClientCallbackMethod.GAME_TARGET,
+            new GameClientMessage(targetView, Collections.<String, Serializable>emptyMap(), "Select target creature",
+                new CardsView(), Set.of(targetId, otherTargetId), true),
+            "Select target creature",
+            70
+        ));
+
+        ChooseActionTool.Result result = handler.chooseAction(
+            null, "p3", null, null, null, null, null, new String[]{"p2"}, null, null, null
+        );
+
+        assertThat(result.success).isTrue();
+        assertThat(result.mana_plan_set).isTrue();
+        assertThat(sent).containsExactly(targetId, plannedForest);
+    }
+
     private static GameClientMessage multiAmountMessage(List<MultiAmountMessage> items, int min, int max) {
         return new GameClientMessage(null, Collections.<String, Serializable>emptyMap(), items, min, max);
     }
