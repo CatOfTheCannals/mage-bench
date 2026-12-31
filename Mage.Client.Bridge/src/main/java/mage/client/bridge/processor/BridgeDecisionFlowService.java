@@ -1018,6 +1018,12 @@ public final class BridgeDecisionFlowService {
         if (action == null) {
             return new DecisionBoundaryTransition(DecisionBoundaryStatus.CHANGED, null);
         }
+        if (action.method() == ClientCallbackMethod.GAME_SELECT) {
+            // Back at priority or combat: the spell or ability the plan was for is paid or gone.
+            processorState.interactionState().clearManaPlan();
+        } else if (action.method() != ClientCallbackMethod.GAME_CHOOSE_ABILITY) {
+            processorState.interactionState().clearAwaitingManaAbility();
+        }
         NonDecisionActionStatus nonDecisionStatus = maybeAutoHandleNonDecisionAction(action, source);
         if (nonDecisionStatus == NonDecisionActionStatus.AUTO_HANDLED) {
             return new DecisionBoundaryTransition(DecisionBoundaryStatus.AUTO_HANDLED, null);
@@ -1124,7 +1130,7 @@ public final class BridgeDecisionFlowService {
                 : NonDecisionActionStatus.NOT_HANDLED;
         }
 
-        if (processorState.interactionState().manaPlan() != null) {
+        if (processorState.interactionState().awaitingManaAbility()) {
             if (clearPendingActionIfCurrent(action)) {
                 Integer abilityIdx = processorState.interactionState().consumeManaPlanAbilityIndex();
                 UUID selected;
@@ -1556,7 +1562,6 @@ public final class BridgeDecisionFlowService {
             BridgeManaPlanEntry entry = plan.remove(0);
 
             if ("tap".equals(entry.type())) {
-                processorState.interactionState().setManaPlanAbilityIndex(entry.abilityIndex());
                 UUID targetId = processorServices.shortIds().tryResolve(entry.value());
                 if (targetId == null) {
                     logger.warn("[" + username + "] Mana plan: unknown short ID '" + entry.value() + "', cancelling spell");
@@ -1568,6 +1573,7 @@ public final class BridgeDecisionFlowService {
                     if (stats != null && !targetId.equals(payingForId) && !processorState.interactionState().failedManaCast(targetId)) {
                         logger.info("[" + username + "] Mana plan: \"" + messageText + "\" -> tapping " + entry.value());
                         processorState.interactionState().resetPoolManaTracking();
+                        processorState.interactionState().expectManaAbility(entry.abilityIndex());
                         sendUuidOrDie(gameId, targetId, "manaAuto:plan_tap");
                         return true;
                     }

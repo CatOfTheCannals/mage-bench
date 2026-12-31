@@ -13,6 +13,7 @@ import mage.client.bridge.processor.BridgeDecisionState;
 import mage.client.bridge.processor.BridgeGameLogState;
 import mage.client.bridge.processor.BridgeGameState;
 import mage.client.bridge.processor.BridgeInteractionState;
+import mage.client.bridge.processor.BridgeManaPlanEntry;
 import mage.client.bridge.processor.BridgePassPriorityFlow;
 import mage.client.bridge.processor.BridgePassPriorityFlowContext;
 import mage.client.bridge.processor.BridgePassPriorityFlowManager;
@@ -4658,6 +4659,112 @@ class BridgeCallbackHandlerTest {
         assertThat(result.choices)
             .extracting(choice -> choice.get("name"))
             .containsExactly("Blue", "Red");
+    }
+
+    private static BridgeInteractionState interactionState(BridgeCallbackHandler handler) throws Exception {
+        return (BridgeInteractionState) getProcessorStateField(handler, "interactionState");
+    }
+
+    private static PendingAction abilityPicker(UUID gameId, int gameSeq, Map<UUID, String> choices) throws Exception {
+        return new PendingAction(
+            gameId,
+            ClientCallbackMethod.GAME_CHOOSE_ABILITY,
+            new AbilityPickerView(gameView(gameSeq), new LinkedHashMap<>(choices), "Choose spell or ability"),
+            "Choose spell or ability",
+            gameSeq
+        );
+    }
+
+    @Test
+    void manaPlanDoesNotAnswerModesBeforePayment() throws Exception {
+        List<Object> sent = new ArrayList<>();
+        BridgeMageClient client = workerClient((proxy, method, args) -> {
+            if ("sendPlayerUUID".equals(method.getName())) {
+                sent.add(args[1]);
+                return true;
+            }
+            return defaultReturnValue(method.getReturnType());
+        });
+        BridgeCallbackHandler handler = client.getCallbackHandler();
+        interactionState(handler).setManaPlan(List.of(new BridgeManaPlanEntry("tap", "p1")), true);
+
+        var modes = new LinkedHashMap<UUID, String>();
+        modes.put(UUID.randomUUID(), "Destroy target artifact");
+        modes.put(UUID.randomUUID(), "Destroy target enchantment");
+        PendingAction action = abilityPicker(UUID.randomUUID(), 60, modes);
+        setField(handler, "pendingAction", action);
+
+        assertThat(invokeDecisionBoundaryStatus(handler, action, "test")).isEqualTo("READY");
+        assertThat(sent).isEmpty();
+        assertThat(interactionState(handler).manaPlan()).hasSize(1);
+    }
+
+    @Test
+    void manaPlanEndsAtTheNextPriorityDecision() throws Exception {
+        BridgeMageClient client = new BridgeMageClient("TestPlayer");
+        BridgeCallbackHandler handler = client.getCallbackHandler();
+        interactionState(handler).setManaPlan(List.of(), true);
+
+        PendingAction action = new PendingAction(
+            UUID.randomUUID(),
+            ClientCallbackMethod.GAME_SELECT,
+            new GameClientMessage(gameView(61), Collections.<String, Serializable>emptyMap(), "Play spells and abilities"),
+            "Play spells and abilities",
+            61
+        );
+        setField(handler, "pendingAction", action);
+
+        assertThat(invokeDecisionBoundaryStatus(handler, action, "test")).isEqualTo("READY");
+        assertThat(interactionState(handler).manaPlan()).isNull();
+    }
+
+    @Test
+    void manaPlanStillPicksTheAbilityOfThePlannedSource() throws Exception {
+        UUID gameId = UUID.randomUUID();
+        UUID playerId = UUID.randomUUID();
+        UUID landId = UUID.randomUUID();
+        List<Object> sent = new ArrayList<>();
+        BridgeMageClient client = workerClient((proxy, method, args) -> {
+            if ("sendPlayerUUID".equals(method.getName())) {
+                sent.add(args[1]);
+                return true;
+            }
+            return defaultReturnValue(method.getReturnType());
+        });
+        BridgeCallbackHandler handler = client.getCallbackHandler();
+        registerShortId(handler, landId, "p1");
+        interactionState(handler).advanceTurn(gameView(61)); // a new turn drops the plan
+        interactionState(handler).setManaPlan(List.of(new BridgeManaPlanEntry("tap", "p1", 1)), true);
+
+        GameView manaView = gameView(62, List.of(playerView(playerId, "worker", "p99")), new CardsView());
+        setField(manaView, "myPlayerId", playerId);
+        setField(manaView, "canPlayObjects", playableObjects(Map.of(
+            landId, manaStats("{T}: Add {R}.", "{T}: Add {G}.")
+        )));
+        PendingAction payment = new PendingAction(
+            gameId,
+            ClientCallbackMethod.GAME_PLAY_MANA,
+            new GameClientMessage(manaView, Collections.<String, Serializable>emptyMap(), "Pay {G}"),
+            "Pay {G}",
+            62
+        );
+        setField(handler, "pendingAction", payment);
+        assertThat(invokeDecisionBoundaryStatus(handler, payment, "test")).isEqualTo("AUTO_HANDLED");
+
+        UUID red = UUID.randomUUID();
+        UUID green = UUID.randomUUID();
+        var colors = new LinkedHashMap<UUID, String>();
+        colors.put(red, "{T}: Add {R}.");
+        colors.put(green, "{T}: Add {G}.");
+        PendingAction picker = abilityPicker(gameId, 63, colors);
+        setField(handler, "pendingAction", picker);
+        assertThat(invokeDecisionBoundaryStatus(handler, picker, "test")).isEqualTo("AUTO_HANDLED");
+
+        // The plan is empty now, but not cleared. A later picker is a new decision.
+        PendingAction later = abilityPicker(gameId, 64, colors);
+        setField(handler, "pendingAction", later);
+        assertThat(invokeDecisionBoundaryStatus(handler, later, "test")).isEqualTo("READY");
+        assertThat(sent).containsExactly(landId, green);
     }
 
     private static GameClientMessage multiAmountMessage(List<MultiAmountMessage> items, int min, int max) {

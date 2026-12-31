@@ -14,6 +14,8 @@ public final class BridgeInteractionState {
     private int poolManaAttempts = 0;
     private List<BridgeManaPlanEntry> manaPlan = null;
     private Integer manaPlanAbilityIndex = null;
+    // True only between tapping a planned source and XMage asking which of its mana abilities to use.
+    private boolean awaitingManaAbility = false;
     private boolean manaPlanAutoTapFallback = true;
     private int lastTurnNumber = -1;
     private int interactionsThisTurn = 0;
@@ -76,26 +78,33 @@ public final class BridgeInteractionState {
     public void setManaPlan(List<BridgeManaPlanEntry> manaPlan, boolean autoTapFallback) {
         this.manaPlan = manaPlan == null ? null : new ArrayList<>(manaPlan);
         this.manaPlanAutoTapFallback = autoTapFallback;
-        this.manaPlanAbilityIndex = null;
+        clearAwaitingManaAbility();
     }
 
     public void clearManaPlan() {
         manaPlan = null;
-        manaPlanAbilityIndex = null;
+        clearAwaitingManaAbility();
         manaPlanAutoTapFallback = true;
     }
 
-    public Integer manaPlanAbilityIndex() {
-        return manaPlanAbilityIndex;
+    /** A planned source was tapped. The next ability picker belongs to it. */
+    public void expectManaAbility(Integer abilityIndex) {
+        awaitingManaAbility = true;
+        manaPlanAbilityIndex = abilityIndex;
     }
 
-    public void setManaPlanAbilityIndex(Integer manaPlanAbilityIndex) {
-        this.manaPlanAbilityIndex = manaPlanAbilityIndex;
+    public boolean awaitingManaAbility() {
+        return awaitingManaAbility;
+    }
+
+    public void clearAwaitingManaAbility() {
+        awaitingManaAbility = false;
+        manaPlanAbilityIndex = null;
     }
 
     public Integer consumeManaPlanAbilityIndex() {
         Integer abilityIndex = manaPlanAbilityIndex;
-        manaPlanAbilityIndex = null;
+        clearAwaitingManaAbility();
         return abilityIndex;
     }
 
