@@ -4660,6 +4660,87 @@ class BridgeCallbackHandlerTest {
             .containsExactly("Blue", "Red");
     }
 
+    private static GameClientMessage combatSelect(int gameSeq, String option, UUID... possible) throws Exception {
+        var options = new LinkedHashMap<String, Serializable>();
+        options.put(option, new ArrayList<>(List.of(possible)));
+        String message = "possibleAttackers".equals(option) ? "Select attackers" : "Select blockers";
+        return new GameClientMessage(gameView(gameSeq), options, message);
+    }
+
+    /** Answers each UUID the bridge sends with the next scripted callback. A confirmation leads to priority. */
+    private static BridgeCallbackHandler combatHandler(
+            UUID gameId, GameClientMessage first, List<Object> sent, List<ClientCallback> script) throws Exception {
+        BridgeMageClient client = new BridgeMageClient("TestPlayer");
+        BridgeCallbackHandler handler = client.getCallbackHandler();
+        AtomicInteger next = new AtomicInteger();
+        client.setSession((Session) Proxy.newProxyInstance(
+            Session.class.getClassLoader(), new Class<?>[]{Session.class},
+            (proxy, method, args) -> {
+                switch (method.getName()) {
+                    case "sendPlayerUUID" -> {
+                        sent.add(args[1]);
+                        handler.handleCallback(script.get(next.getAndIncrement()));
+                        return true;
+                    }
+                    case "sendPlayerBoolean" -> {
+                        sent.add(args[1]);
+                        enqueueCallback(handler, ClientCallbackMethod.GAME_SELECT, gameId, new GameClientMessage(
+                            gameView(199), Collections.<String, Serializable>emptyMap(), "Play spells and abilities"));
+                        return true;
+                    }
+                    default -> {
+                        return defaultReturnValue(method.getReturnType());
+                    }
+                }
+            }
+        ));
+        addActiveGame(handler, gameId);
+        setField(handler, "currentGameId", gameId);
+        setField(handler, "lastGameView", first.getGameView());
+        setField(handler, "pendingAction", new PendingAction(
+            gameId, ClientCallbackMethod.GAME_SELECT, first, first.getMessage(), first.getGameView().getGameSeq()));
+        return handler;
+    }
+
+    @Test
+    void refusedAttackerLeavesTheDeclarationOpen() throws Exception {
+        UUID gameId = UUID.randomUUID();
+        UUID attacker = UUID.randomUUID();
+        List<Object> sent = Collections.synchronizedList(new ArrayList<>());
+        BridgeCallbackHandler handler = combatHandler(gameId, combatSelect(100, "possibleAttackers", attacker), sent,
+            List.of(new ClientCallback(ClientCallbackMethod.GAME_SELECT, gameId, combatSelect(101, "possibleAttackers"), false)));
+        registerShortId(handler, attacker, "p1");
+
+        ChooseActionTool.Result result = handler.chooseAction(
+            null, null, null, null, null, null, null, null, null, new String[]{"p1", "p9"}, null
+        );
+
+        assertThat(sent).containsExactly(attacker);
+        assertThat(result.success).isFalse();
+        assertThat(result.error_code).isEqualTo("batch_failed");
+        assertThat(result.error).contains("p9").contains("not confirmed");
+        assertThat(result.declared).containsExactly(Map.of("id", "p1"));
+        assertThat(((PendingAction) getField(handler, "pendingAction")).gameSeq()).isEqualTo(101);
+    }
+
+    @Test
+    void refusedBlockerLeavesTheDeclarationOpen() throws Exception {
+        UUID gameId = UUID.randomUUID();
+        UUID blocker = UUID.randomUUID();
+        List<Object> sent = Collections.synchronizedList(new ArrayList<>());
+        GameClientMessage select = combatSelect(110, "possibleBlockers", blocker);
+        BridgeCallbackHandler handler = combatHandler(gameId, select, sent, List.of());
+
+        ChooseActionTool.Result result = handler.chooseAction(
+            null, null, null, null, null, null, null, null, null, null, new String[]{"p9:p1"}
+        );
+
+        assertThat(sent).isEmpty();
+        assertThat(result.success).isFalse();
+        assertThat(result.error_code).isEqualTo("batch_failed");
+        assertThat(((PendingAction) getField(handler, "pendingAction")).data()).isSameAs(select);
+    }
+
     private static GameClientMessage multiAmountMessage(List<MultiAmountMessage> items, int min, int max) {
         return new GameClientMessage(null, Collections.<String, Serializable>emptyMap(), items, min, max);
     }

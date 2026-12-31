@@ -280,6 +280,10 @@ public final class BridgeChooseActionFlow {
             return;
         }
 
+        if (!batchFailed.isEmpty()) {
+            leaveDeclarationOpen(action, "The attack is not confirmed. Declare the missing attackers, or confirm with choice=\"yes\".");
+            return;
+        }
         context.clearPendingActionIfCurrent(action);
         context.sendBooleanOrDie(action.gameId(), true, "batchAttack:confirm");
         transitionBatchToNextDecision(false);
@@ -320,6 +324,10 @@ public final class BridgeChooseActionFlow {
                     return;
                 }
 
+                if (!batchFailed.isEmpty()) {
+                    leaveDeclarationOpen(action, "The blocks are not confirmed. Declare the missing blockers, or confirm with choice=\"yes\".");
+                    return;
+                }
                 context.clearPendingActionIfCurrent(action);
                 context.sendBooleanOrDie(action.gameId(), true, "batchBlock:confirm");
                 transitionBatchToNextDecision(false);
@@ -382,6 +390,13 @@ public final class BridgeChooseActionFlow {
         batchIndex++;
         batchPhase = BatchPhase.BLOCKERS_WAITING_FOR_BLOCKER_SELECT;
         return false;
+    }
+
+    /** Reports refused combatants while the player can still correct them. Accepted ones stay declared. */
+    private void leaveDeclarationOpen(PendingAction action, String instruction) {
+        finalizeBatchResult(false);
+        result.complete(context.buildChooseActionError(
+            partialResult, "batch_failed", batchFailedMessage() + ". " + instruction, true, action));
     }
 
     private void transitionBatchToNextDecision(boolean interrupted) {
