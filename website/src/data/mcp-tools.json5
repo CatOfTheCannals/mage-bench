@@ -1280,7 +1280,7 @@
         },
         "attackers": {
           "type": "string",
-          "description": "Batch attack: comma-separated IDs (e.g. \"p1,p2\") or \"all\". Auto-confirms.",
+          "description": "Batch attack: comma-separated IDs (e.g. \"p1,p2\") or \"all\". Add :defender to choose who is attacked (e.g. \"p1:p8,p2:p9\"). Auto-confirms.",
         },
         "blockers": {
           "type": "string",

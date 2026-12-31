@@ -535,7 +535,9 @@ public final class BridgePublishedQueryBuilder {
             result.choices = choiceList;
             String combatPhase = result.combat_phase;
             if ("declare_attackers".equals(combatPhase)) {
-                result.respond_with = "attackers=p1,p2,... or choice=yes (confirm) or choice=no (skip)";
+                result.respond_with = gameView != null && gameView.getPlayers().size() > 2
+                    ? "attackers=p5:p1,p6:p2 (attacker:defender) or choice=yes (confirm) or choice=no (skip)"
+                    : "attackers=p1,p2,... or choice=yes (confirm) or choice=no (skip)";
             } else if ("declare_blockers".equals(combatPhase)) {
                 result.respond_with = "blockers=p5:p1,p6:p2 (blocker:attacker) or choice=yes (confirm) or choice=no (skip)";
             } else {

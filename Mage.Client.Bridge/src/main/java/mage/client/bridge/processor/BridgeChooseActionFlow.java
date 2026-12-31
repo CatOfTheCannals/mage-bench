@@ -252,6 +252,11 @@ public final class BridgeChooseActionFlow {
             return;
         }
 
+        if (batchPhase == BatchPhase.ATTACKERS_WAITING_FOR_NEXT_SELECT && action.method() == ClientCallbackMethod.GAME_TARGET) {
+            answerDefenderQuestion(action);
+            return;
+        }
+
         if (batchPhase == BatchPhase.ATTACKERS_WAITING_FOR_NEXT_SELECT && !isAttackersCombatSelect(action)) {
             transitionBatchToNextDecision(false);
             return;
@@ -264,7 +269,7 @@ public final class BridgeChooseActionFlow {
 
         possibleCombatants = extractUuidOptionList(action, "possibleAttackers");
         while (batchIndex < input.attackers().length) {
-            String shortId = input.attackers()[batchIndex];
+            String shortId = attackerIdOf(input.attackers()[batchIndex]);
             UUID attackerUuid = resolveCombatant(shortId, "not a valid attacker");
             if (attackerUuid == null) {
                 batchIndex++;
@@ -287,6 +292,50 @@ public final class BridgeChooseActionFlow {
         context.clearPendingActionIfCurrent(action);
         context.sendBooleanOrDie(action.gameId(), true, "batchAttack:confirm");
         transitionBatchToNextDecision(false);
+    }
+
+    /** With several possible defenders, XMage asks for one after each attacker. */
+    private void answerDefenderQuestion(PendingAction action) {
+        String entry = input.attackers()[batchIndex - 1];
+        String attackerId = attackerIdOf(entry);
+        String defenderId = defenderIdOf(entry);
+        boolean lastAttacker = batchIndex == input.attackers().length;
+        if (defenderId == null && lastAttacker && batchFailed.isEmpty()) {
+            transitionBatchToNextDecision(false);
+            return;
+        }
+
+        if (defenderId != null) {
+            UUID defenderUuid = null;
+            try {
+                defenderUuid = context.resolveShortId(defenderId);
+            } catch (IllegalArgumentException e) {
+                // Reported below, together with IDs that are known but cannot be attacked.
+            }
+            Set<UUID> validDefenders = context.validTargets(action);
+            if (defenderUuid != null && validDefenders != null && validDefenders.contains(defenderUuid)) {
+                context.clearPendingActionIfCurrent(action);
+                context.sendUuidOrDie(action.gameId(), defenderUuid, "batchAttack:select_defender");
+                phase = Phase.WAITING_FOR_BATCH_CALLBACK;
+                return;
+            }
+            batchFailed.add(Map.of("id", attackerId, "reason", "cannot attack " + defenderId));
+        }
+        for (int i = batchIndex; i < input.attackers().length; i++) {
+            batchFailed.add(Map.of("id", attackerIdOf(input.attackers()[i]), "reason", "not declared yet"));
+        }
+        leaveDeclarationOpen(action, "First choose who " + attackerId + " attacks with choice=pN. Then declare the rest. "
+            + "attackers=\"attacker:defender\" names the defender at once.");
+    }
+
+    private static String attackerIdOf(String entry) {
+        int colon = entry.indexOf(':');
+        return colon < 0 ? entry : entry.substring(0, colon);
+    }
+
+    private static String defenderIdOf(String entry) {
+        int colon = entry.indexOf(':');
+        return colon < 0 ? null : entry.substring(colon + 1);
     }
 
     private boolean isAttackersCombatSelect(PendingAction action) {

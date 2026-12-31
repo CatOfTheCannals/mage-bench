@@ -4779,6 +4779,61 @@ class BridgeCallbackHandlerTest {
             .containsExactly("p1");
     }
 
+    private static ClientCallback defenderQuestion(UUID gameId, int gameSeq, UUID... defenders) throws Exception {
+        return new ClientCallback(ClientCallbackMethod.GAME_TARGET, gameId, new GameClientMessage(
+            gameView(gameSeq), Collections.<String, Serializable>emptyMap(), "Select a player or planeswalker to attack",
+            new CardsView(), Set.of(defenders), true), false);
+    }
+
+    @Test
+    void attackersCanNameTheirDefenders() throws Exception {
+        UUID gameId = UUID.randomUUID();
+        UUID firstAttacker = UUID.randomUUID();
+        UUID secondAttacker = UUID.randomUUID();
+        UUID bob = UUID.randomUUID();
+        UUID carol = UUID.randomUUID();
+        List<Object> sent = Collections.synchronizedList(new ArrayList<>());
+        BridgeCallbackHandler handler = combatHandler(
+            gameId, combatSelect(130, "possibleAttackers", firstAttacker, secondAttacker), sent, List.of(
+                defenderQuestion(gameId, 131, bob, carol),
+                new ClientCallback(ClientCallbackMethod.GAME_SELECT, gameId, combatSelect(132, "possibleAttackers", secondAttacker), false),
+                defenderQuestion(gameId, 133, bob, carol),
+                new ClientCallback(ClientCallbackMethod.GAME_SELECT, gameId, combatSelect(134, "possibleAttackers"), false)));
+        registerShortId(handler, firstAttacker, "p1");
+        registerShortId(handler, secondAttacker, "p2");
+        registerShortId(handler, bob, "p8");
+        registerShortId(handler, carol, "p9");
+
+        ChooseActionTool.Result result = handler.chooseAction(
+            null, null, null, null, null, null, null, null, null, new String[]{"p1:p8", "p2:p9"}, null
+        );
+
+        assertThat(sent).containsExactly(firstAttacker, bob, secondAttacker, carol, true);
+        assertThat(result.success).isTrue();
+    }
+
+    @Test
+    void missingDefenderReportsTheAttackersThatWereNotDeclared() throws Exception {
+        UUID gameId = UUID.randomUUID();
+        UUID firstAttacker = UUID.randomUUID();
+        UUID secondAttacker = UUID.randomUUID();
+        List<Object> sent = Collections.synchronizedList(new ArrayList<>());
+        BridgeCallbackHandler handler = combatHandler(
+            gameId, combatSelect(140, "possibleAttackers", firstAttacker, secondAttacker), sent,
+            List.of(defenderQuestion(gameId, 141, UUID.randomUUID(), UUID.randomUUID())));
+        registerShortId(handler, firstAttacker, "p1");
+        registerShortId(handler, secondAttacker, "p2");
+
+        ChooseActionTool.Result result = handler.chooseAction(
+            null, null, null, null, null, null, null, null, null, new String[]{"p1", "p2"}, null
+        );
+
+        assertThat(sent).containsExactly(firstAttacker);
+        assertThat(result.success).isFalse();
+        assertThat(result.failed).containsExactly(Map.of("id", "p2", "reason", "not declared yet"));
+        assertThat(((PendingAction) getField(handler, "pendingAction")).method()).isEqualTo(ClientCallbackMethod.GAME_TARGET);
+    }
+
     private static GameClientMessage multiAmountMessage(List<MultiAmountMessage> items, int min, int max) {
         return new GameClientMessage(null, Collections.<String, Serializable>emptyMap(), items, min, max);
     }
